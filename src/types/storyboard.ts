@@ -121,7 +121,17 @@ export type SceneSetting =
   | 'press_media'
   | 'police_station'
   | 'news_studio'
-  | 'courtroom';
+  | 'courtroom'
+  | 'hospital'
+  | 'prison'
+  | 'school'
+  | 'restaurant_bar'
+  | 'airport_station'
+  | 'gas_station'
+  | 'river_bridge'
+  | 'park_plaza'
+  | 'construction_factory'
+  | 'rooftop';
 
 export type SceneOverlayProp =
   | 'for_sale_sign'

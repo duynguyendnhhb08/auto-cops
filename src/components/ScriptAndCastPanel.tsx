@@ -2,6 +2,7 @@ import {
   FileText,
   Loader2,
   Plus,
+  RotateCcw,
   Sparkles,
   Trash2,
   UserPlus,
@@ -25,6 +26,7 @@ interface Props {
   analyzing: boolean;
   onRawScriptChange: (script: string) => void;
   onAnalyzeScript: () => void;
+  onResetProject: () => void;
   onOpenAiSettings: () => void;
   onUpdateCharacters: (chars: CharacterProfile[]) => void;
 }
@@ -65,6 +67,7 @@ export function ScriptAndCastPanel({
   analyzing,
   onRawScriptChange,
   onAnalyzeScript,
+  onResetProject,
   onOpenAiSettings,
   onUpdateCharacters,
 }: Props) {
@@ -162,12 +165,13 @@ export function ScriptAndCastPanel({
                   'Chưa có nội dung kịch bản'
                 )}
               </span>
-              {project.rawScript.trim() && (
+              {(project.rawScript.trim() || project.scenes.length > 0) && (
                 <button
-                  onClick={() => onRawScriptChange('')}
-                  className="text-slate-500 hover:text-red-400"
+                  onClick={onResetProject}
+                  className="flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/20"
+                  title="Xóa kịch bản & toàn bộ cảnh cũ để làm kịch bản mới"
                 >
-                  Xóa trắng
+                  <RotateCcw className="h-3 w-3" /> Reset kịch bản mới
                 </button>
               )}
             </div>

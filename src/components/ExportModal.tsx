@@ -1,4 +1,4 @@
-import { Download, FileJson, Film, Loader2, Mic, Monitor, Smartphone, X } from 'lucide-react';
+import { Download, FileJson, Film, Loader2, Mic, Monitor, RotateCcw, Smartphone, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { exportProjectToVideo, type ExportProgress } from '../engine/videoExporter';
 import type {
@@ -16,6 +16,7 @@ interface Props {
   voiceSettings: VoiceSettings;
   onChangeAspectRatio: (ratio: AspectRatio) => void;
   onScenesUpdated: (scenes: StoryScene[]) => void;
+  onResetProject: () => void;
   onClose: () => void;
 }
 
@@ -26,6 +27,7 @@ export function ExportModal({
   voiceSettings,
   onChangeAspectRatio,
   onScenesUpdated,
+  onResetProject,
   onClose,
 }: Props) {
   const [exporting, setExporting] = useState(false);
@@ -228,13 +230,27 @@ export function ExportModal({
                     : 'aspect-video w-full'
                 }`}
               />
-              <a
-                href={resultUrl}
-                download={resultFilename}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-500"
-              >
-                <Download className="h-4 w-4" /> Tải xuống Video ({resultFilename})
-              </a>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <a
+                  href={resultUrl}
+                  download={resultFilename}
+                  className="flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-500"
+                >
+                  <Download className="h-4 w-4" /> Tải xuống ({resultFilename})
+                </a>
+                <button
+                  onClick={() => {
+                    if (resultUrl) {
+                      URL.revokeObjectURL(resultUrl);
+                      setResultUrl(null);
+                    }
+                    onResetProject();
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-lg border border-amber-500/60 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-200 hover:bg-amber-500/25"
+                >
+                  <RotateCcw className="h-4 w-4" /> Reset & Tạo kịch bản mới
+                </button>
+              </div>
             </div>
           )}
         </div>

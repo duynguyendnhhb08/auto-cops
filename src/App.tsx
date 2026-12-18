@@ -1,4 +1,4 @@
-import { Film, Globe, Mic, Monitor, RefreshCw, ShieldAlert, Sliders, Smartphone, Sparkles } from 'lucide-react';
+import { Film, Globe, Mic, Monitor, RefreshCw, RotateCcw, ShieldAlert, Sliders, Smartphone, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { AISettingsModal } from './components/AISettingsModal';
 import {
@@ -12,7 +12,7 @@ import { ExportModal } from './components/ExportModal';
 import { SceneInspector } from './components/SceneInspector';
 import { ScriptAndCastPanel } from './components/ScriptAndCastPanel';
 import { VoiceSettingsModal } from './components/VoiceSettingsModal';
-import { audioEngine } from './engine/audioEngine';
+import { audioEngine, stopNarration } from './engine/audioEngine';
 import { preloadSceneImage } from './engine/backgrounds';
 import {
   generateSceneImageUniversal,
@@ -603,6 +603,18 @@ export default function App() {
     }, 4500);
   };
 
+  const handleResetProject = () => {
+    setIsPlaying(false);
+    stopNarration();
+    audioEngine.stopVoice();
+    audioEngine.stopAmbientDrone();
+    setExportModalOpen(false);
+    setProject(createEmptyProject());
+    setSelectedSceneIndex(0);
+    setSceneTime(0);
+    showToast('Đã Reset sạch dự án! Bạn có thể dán kịch bản mới ngay (API & tài khoản AI vẫn được giữ nguyên).');
+  };
+
   const handleAnalyzeScript = async () => {
     setIsPlaying(false);
     setAnalyzing(true);
@@ -822,6 +834,16 @@ export default function App() {
           </button>
 
           <button
+            onClick={handleResetProject}
+            disabled={analyzing || generatingVoices || generatingImages || (!project.rawScript.trim() && project.scenes.length === 0)}
+            className="flex items-center gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:border-amber-400 hover:bg-amber-500/20 disabled:opacity-35"
+            title="Reset sạch kịch bản & phân cảnh hiện tại để làm video mới (vẫn giữ nguyên toàn bộ API Key & tài khoản AI)"
+          >
+            <RotateCcw className="h-3.5 w-3.5 text-amber-400" />
+            <span>Reset / Kịch bản mới</span>
+          </button>
+
+          <button
             onClick={() => {
               setIsPlaying(false);
               setExportModalOpen(true);
@@ -856,6 +878,7 @@ export default function App() {
           analyzing={analyzing}
           onRawScriptChange={(rawScript) => setProject((p) => ({ ...p, rawScript }))}
           onAnalyzeScript={handleAnalyzeScript}
+          onResetProject={handleResetProject}
           onOpenAiSettings={() => setAiModalOpen(true)}
           onUpdateCharacters={handleUpdateCharacters}
         />
@@ -929,6 +952,7 @@ export default function App() {
           setRenderOptions((o) => ({ ...o, aspectRatio }))
         }
         onScenesUpdated={(scenes) => setProject((p) => ({ ...p, scenes }))}
+        onResetProject={handleResetProject}
         onClose={() => setExportModalOpen(false)}
       />
 

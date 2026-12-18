@@ -49,6 +49,16 @@ const VALID_SETTINGS: SceneSetting[] = [
   'police_station',
   'news_studio',
   'courtroom',
+  'hospital',
+  'prison',
+  'school',
+  'restaurant_bar',
+  'airport_station',
+  'gas_station',
+  'river_bridge',
+  'park_plaza',
+  'construction_factory',
+  'rooftop',
 ];
 
 const VALID_POSES: StickmanPose[] = [
@@ -369,8 +379,38 @@ export function estimateSceneCount(rawScript: string): number {
 
 function detectSettingFromText(text: string): SceneSetting | null {
   const t = text.toLowerCase();
-  if (/(gerichtssaal|vor gericht|gericht in|courtroom|tòa án|phiên tòa|法廷|법정)/i.test(t)) {
+  if (/(gerichtssaal|vor gericht|gericht in|courtroom|tòa án|phiên tòa|xét xử|法廷|법정)/i.test(t)) {
     return 'courtroom';
+  }
+  if (/(bệnh viện|phòng cấp cứu|phòng mổ|trạm y tế|hospital|emergency room|clinic|icu|病院|救急|병원|응급실|krankenhaus|notaufnahme|klinik)/i.test(t)) {
+    return 'hospital';
+  }
+  if (/(nhà tù|phòng giam|trại giam|tạm giam|song sắt|prison|jail|cell block|inmate|刑務所|留置場|拘置所|교도소|감옥|유치장|gefängnis|haftanstalt|zelle)/i.test(t)) {
+    return 'prison';
+  }
+  if (/(trường học|lớp học|giảng đường|đại học|sân trường|school|classroom|campus|university|学校|教室|大学|학교|교실|대학교|schule|klassenzimmer|universität)/i.test(t)) {
+    return 'school';
+  }
+  if (/(nhà hàng|quán ăn|quán cà phê|quán cafe|quán bar|quán nhậu|tiệm ăn|restaurant|cafe|coffee shop|diner|bar|pub|レストラン|カフェ|居酒屋|バー|식당|카페|술집|바|restaurant|café|kneipe|bar)/i.test(t)) {
+    return 'restaurant_bar';
+  }
+  if (/(sân bay|nhà ga|ga tàu|tàu điện|khoang máy bay|airport|terminal|train station|subway|metro|boarding gate|空港|駅|地下鉄|공항|기차역|지하철|flughafen|bahnhof|u-bahn)/i.test(t)) {
+    return 'airport_station';
+  }
+  if (/(trạm xăng|cây xăng|gas station|petrol station|fuel station|ガソリンスタンド|주유소|tankstelle)/i.test(t)) {
+    return 'gas_station';
+  }
+  if (/(trên cầu|chân cầu|dòng sông|bờ sông|bờ biển|bãi biển|bến cảng|cầu cảng|bridge|river|riverbank|beach|harbor|pier|waterfront|橋|川|海|港|海岸|다리|강변|바다|해변|항구|brücke|fluss|ufer|strand|hafen)/i.test(t)) {
+    return 'river_bridge';
+  }
+  if (/(công viên|quảng trường|sân chơi|vườn hoa|park|plaza|city square|playground|公園|広場|공원|광장|stadtpark|parkplatz im park|spielplatz)/i.test(t)) {
+    return 'park_plaza';
+  }
+  if (/(công trường|nhà máy|khu công nghiệp|xưởng sản xuất|construction site|factory|plant|industrial|工事現場|工場|공사장|공장|baustelle|fabrik|werk)/i.test(t)) {
+    return 'construction_factory';
+  }
+  if (/(sân thượng|tầng thượng|mái nhà|nóc nhà|ban công cao|rooftop|roof|balcony|屋上|옥상|dach|dachterrasse)/i.test(t)) {
+    return 'rooftop';
   }
   if (/(stellungnahme|medien|pressekonferenz|họp báo|phỏng vấn báo chí|press conference|media statement|press briefing|記者会見|기자회견)/i.test(t)) {
     return 'press_media';
@@ -381,16 +421,16 @@ function detectSettingFromText(text: string): SceneSetting | null {
   if (/(thẩm vấn|phòng hỏi cung|interrogation|verhörraum|取調室|취조실)/i.test(t)) {
     return 'interrogation_room';
   }
-  if (/(polizeistation|polizeiwache|revier|đồn cảnh sát|trình báo cảnh sát|police station|precinct|警察署|경찰서)/i.test(t)) {
+  if (/(polizeistation|polizeiwache|revier|đồn cảnh sát|trụ sở công an|trình báo cảnh sát|police station|precinct|警察署|경찰서)/i.test(t)) {
     return 'police_station';
   }
-  if (/(büro|văn phòng|office|事務所|オフィス|사무실)/i.test(t)) {
+  if (/(büro|văn phòng|công ty|phòng làm việc|office|headquarters|事務所|オフィス|会社|사무실|회사)/i.test(t)) {
     return 'office';
   }
-  if (/(wohnzimmer|schlafzimmer|küche|living room|phòng khách|căn hộ|chung cư|apartment|house interior|trong nhà|アパート|部屋|自宅|아파트|방|집 안|wohnung)/i.test(t)) {
+  if (/(wohnzimmer|schlafzimmer|küche|living room|bedroom|kitchen|khách sạn|phòng trọ|phòng khách|phòng ngủ|căn hộ|chung cư|apartment|hotel room|house interior|trong nhà|アパート|部屋|自宅|ホテル|아파트|방|집 안|호텔|wohnung|zimmer|hotel)/i.test(t)) {
     return 'house_interior';
   }
-  if (/(wohngebiet|wohnviertel|wohnhaus|einfahrt|haustür|hauseingang|vorgarten|nachbarschaft|zum verkauf stehenden haus|vor dem haus|gehweg|khu dân cư ngoại ô|trước cửa nhà|suburb|neighborhood|front yard|driveway|sidewalk|住宅街|주택가)/i.test(t)) {
+  if (/(wohngebiet|wohnviertel|wohnhaus|einfahrt|haustür|hauseingang|vorgarten|nachbarschaft|zum verkauf stehenden haus|vor dem haus|gehweg|khu dân cư|ngoại ô|trước cửa nhà|sân trước|suburb|neighborhood|front yard|driveway|sidewalk|住宅街|주택가)/i.test(t)) {
     return 'suburb_neighborhood';
   }
   if (/(nhà kho|kho bỏ hoang|nhà xưởng|warehouse|barn|shed|倉庫|廃倉庫|창고|폐창고|lagerhalle|scheune|schuppen)/i.test(t)) {
@@ -402,10 +442,10 @@ function detectSettingFromText(text: string): SceneSetting | null {
   if (/(đường ven rừng|ven rừng|bìa rừng|đường mòn|forest road|woodland road|trail|林道|森の道|숲길|산길|waldweg|waldrand)/i.test(t)) {
     return 'forest_road';
   }
-  if (/(ngôi làng|cổng làng|trong làng|bản làng|trang trại|village|rural|nepal|farm|村|集落|農場|마을|시골|농장|dorf|bauernhof|ortsrand)/i.test(t)) {
+  if (/(ngôi làng|cổng làng|trong làng|bản làng|trang trại|vùng quê|village|rural|nepal|farm|村|集落|農場|마을|시골|농장|dorf|bauernhof|ortsrand)/i.test(t)) {
     return 'village';
   }
-  if (/(cửa hàng|tiện lợi|mini-mart|quầy thu ngân|store|shop|siêu thị|コンビニ|店舗|レジ|편의점|가게|supermarkt|kiosk|laden|kasse)/i.test(t)) {
+  if (/(cửa hàng|tiện lợi|mini-mart|quầy thu ngân|trung tâm thương mại|siêu thị|tiệm vàng|cửa tiệm|store|shop|mall|supermarket|コンビニ|店舗|レジ|スーパー|편의점|가게|마트|supermarkt|kiosk|laden|kasse|einkaufszentrum)/i.test(t)) {
     return 'convenience_store';
   }
   if (/(ngân hàng|bank|két sắt|vault|銀行|金庫|은행|금고|tresor|filiale)/i.test(t)) {
@@ -414,16 +454,13 @@ function detectSettingFromText(text: string): SceneSetting | null {
   if (/(hẻm|ngõ cụt|ngõ tối|alley|con hẻm|路地|裏路地|골목|뒷골목|gasse|seitengasse|sackgasse)/i.test(t)) {
     return 'alleyway';
   }
-  if (/(cao tốc|đại lộ|highway|freeway|vượt chốt|高速道路|幹線道路|고속도로|대로|autobahn|schnellstraße|landstraße)/i.test(t)) {
+  if (/(cao tốc|đại lộ|quốc lộ|highway|freeway|vượt chốt|truy đuổi xe|高速道路|幹線道路|고속도로|대로|autobahn|schnellstraße|landstraße)/i.test(t)) {
     return 'highway_chase';
   }
   if (/(bãi xe|bãi đỗ|hầm gửi xe|parking|garage|駐車場|地下駐車場|주차장|지하주차장|parkhaus|tiefgarage|parkplatz)/i.test(t)) {
     return 'parking_lot';
   }
-  if (/(căn hộ|phòng khách|chung cư|apartment|house interior|trong nhà|アパート|部屋|自宅|아파트|방|집 안|wohnung|zimmer)/i.test(t)) {
-    return 'house_interior';
-  }
-  if (/(đường phố|trên phố|street|road|街|通り|거리|straße)/i.test(t)) {
+  if (/(đường phố|trên phố|con đường|ngã tư|street|road|intersection|街|通り|거리|도로|straße|kreuzung)/i.test(t)) {
     return 'street_night';
   }
   return null;
@@ -478,7 +515,11 @@ function detectTimeAndWeather(
     setting === 'press_media' ||
     setting === 'police_station' ||
     setting === 'news_studio' ||
-    setting === 'courtroom'
+    setting === 'courtroom' ||
+    setting === 'hospital' ||
+    setting === 'prison' ||
+    setting === 'school' ||
+    setting === 'restaurant_bar'
   ) {
     return { timeOfDay: 'interior', weather: 'clear' };
   }
@@ -976,11 +1017,11 @@ export function parseScriptLocally(rawScript: string): CrimeCaseProject {
     }
 
     const isConfrontation =
-      /(konfrontiert|schreit|beschuldigt|verhöhnt|auseinandersetzung|vorwürfe|aggressiver|anschuldigungen|cãi nhau|quát tháo|xô xát|confronts|yells|shouts|argues|accuses|激昂|口論|고함|말다툼)/i.test(
+      /(konfrontiert|schreit|beschuldigt|verhöhnt|auseinandersetzung|vorwürfe|aggressiver|anschuldigungen|cãi nhau|cãi vã|tranh cãi|to tiếng|quát tháo|xô xát|đe dọa|confronts|yells|shouts|argues|accuses|激昂|口論|고함|말다툼)/i.test(
         t,
       );
     const isWomanJoining = /(eine frau|người phụ nữ|woman joins|女性|여성)/i.test(t);
-    const isFilming = /(filmt|handy|augenzeuge|quay clip|films|recording|撮影|촬영)/i.test(t);
+    const isFilming = /(filmt|handy|augenzeuge|quay clip|quay video|quay phim|films|recording|撮影|촬영)/i.test(t);
     const isOfficeScene = setting === 'office';
     const isPressScene = setting === 'press_media';
     const isPoliceStationScene = setting === 'police_station';
@@ -1914,19 +1955,20 @@ export function parseScriptLocally(rawScript: string): CrimeCaseProject {
           }
 
           if (victim && mentionsVictim) {
+            const victimDown = /(bất tỉnh|bị thương|ngã gục|ngất xỉu|cấp cứu|injured|unconscious|collapsed|verletzt|bewusstlos)/i.test(t);
             actors.push({
               id: uid('act'),
               characterId: victim.id,
-              startX: 0.74,
-              endX: 0.76,
+              startX: 0.72,
+              endX: 0.72,
               facing: 'left',
-              startPose: 'idle',
-              endPose: isRobbery || isShoot ? 'hands_up' : 'talk',
+              startPose: victimDown ? 'fallen' : 'idle',
+              endPose: victimDown ? 'fallen' : isRobbery || isShoot ? 'hands_up' : isConfrontation ? 'argue' : 'talk',
               prop: 'none',
               dialogue: isRobbery ? dialogues[1] : undefined,
               dialogueStart: 3.4,
               dialogueDuration: 2.6,
-              alertIcon: isRobbery ? '!' : 'none',
+              alertIcon: isRobbery || victimDown ? '!' : 'none',
             });
           }
 
@@ -1947,6 +1989,133 @@ export function parseScriptLocally(rawScript: string): CrimeCaseProject {
       }
     }
 
+    // Verb-aware action inference so EVERY named/fallback character acts out the exact beat in the script!
+    const inferScriptAction = (
+      isPrimary: boolean,
+    ): {
+      startPose: StickmanPose;
+      endPose: StickmanPose;
+      prop: HeldProp;
+      alertIcon: '!' | '?' | 'arrest' | 'none';
+      moveDelta: number;
+    } => {
+      if (/(nổ súng|bắn|rút súng|chĩa súng|schießt|waffe|shoots|gunshot|fires gun|撃つ|총을)/i.test(t)) {
+        return {
+          startPose: isPrimary ? 'aim_gun' : 'hands_up',
+          endPose: isPrimary ? 'shoot' : 'crouch',
+          prop: isPrimary ? 'pistol' : 'none',
+          alertIcon: '!',
+          moveDelta: isPrimary ? 0.06 : -0.05,
+        };
+      }
+      if (/(bắt giữ|còng tay|khống chế|áp giải|festgenommen|handschellen|arrested|handcuffed|逮捕|체포)/i.test(t)) {
+        return {
+          startPose: isPrimary ? 'walk' : 'hands_up',
+          endPose: isPrimary ? 'aim_gun' : 'cuffed',
+          prop: isPrimary ? 'handcuffs' : 'none',
+          alertIcon: isPrimary ? 'none' : 'arrest',
+          moveDelta: isPrimary ? 0.14 : -0.04,
+        };
+      }
+      if (/(đánh nhau|ẩu đả|xô xát|đấm|tấn công|đâm|schlägt|greift an|fights|attacks|assaults|stabs|殴る|폭행)/i.test(t)) {
+        return {
+          startPose: 'run',
+          endPose: 'fight',
+          prop: /(dao|knife|messer|ナイフ|칼)/i.test(t) && isPrimary ? 'knife' : 'none',
+          alertIcon: '!',
+          moveDelta: 0.14,
+        };
+      }
+      if (/(bỏ chạy|tháo chạy|tẩu thoát|truy đuổi|flieht|rennt weg|flees|runs away|chases|逃げる|도망)/i.test(t)) {
+        return {
+          startPose: 'run',
+          endPose: isPrimary ? 'flee' : 'run',
+          prop: 'none',
+          alertIcon: '!',
+          moveDelta: 0.24,
+        };
+      }
+      if (/(ngã gục|bất tỉnh|bị thương|ngất xỉu|nằm gục|cấp cứu|zusammenbricht|bewusstlos|verletzt|collapsed|unconscious|injured|倒れる|쓰러)/i.test(t)) {
+        return {
+          startPose: isPrimary ? 'treat_patient' : 'fallen',
+          endPose: isPrimary ? 'treat_patient' : 'fallen',
+          prop: isPrimary ? 'medical_kit' : 'none',
+          alertIcon: '!',
+          moveDelta: 0.04,
+        };
+      }
+      if (/(quay video|quay clip|quay phim|filmt|records video|films with phone|撮影|촬영)/i.test(t)) {
+        return {
+          startPose: 'film_phone',
+          endPose: 'film_phone',
+          prop: 'phone',
+          alertIcon: '!',
+          moveDelta: 0.02,
+        };
+      }
+      if (/(gọi điện|báo công an|gọi cảnh sát|gọi cấp cứu|ruft an|calls 911|calls police|通報|신고)/i.test(t)) {
+        return {
+          startPose: 'phone',
+          endPose: 'phone',
+          prop: 'phone',
+          alertIcon: '!',
+          moveDelta: 0.02,
+        };
+      }
+      if (/(trộm|cướp|đột nhập|phá khóa|bẻ khóa|stiehlt|bricht ein|steals|robs|breaks in|盗む|훔치)/i.test(t)) {
+        return {
+          startPose: 'crouch',
+          endPose: 'steal',
+          prop: /(xà beng|phá khóa|crowbar|brechstange)/i.test(t) ? 'crowbar' : 'loot_bag',
+          alertIcon: '!',
+          moveDelta: 0.12,
+        };
+      }
+      if (/(máy tính|laptop|xem camera|xem lại video|đăng lên mạng|computer|monitor|überwachungskamera|hack)/i.test(t)) {
+        return {
+          startPose: 'type_computer',
+          endPose: 'type_computer',
+          prop: 'laptop',
+          alertIcon: '?',
+          moveDelta: 0,
+        };
+      }
+      if (/(khám nghiệm|kiểm tra|phát hiện|tìm thấy|dấu vết|soi đèn|untersucht|entdeckt|inspects|discovers|investigates|捜査|조사)/i.test(t)) {
+        return {
+          startPose: 'walk',
+          endPose: isPrimary ? 'inspect' : 'point',
+          prop: /(đèn pin|flashlight|taschenlampe)/i.test(t) ? 'flashlight' : 'clipboard',
+          alertIcon: '?',
+          moveDelta: 0.12,
+        };
+      }
+      if (/(phát biểu|tuyên bố|họp báo|khai báo|trả lời phỏng vấn|erklärt|testifies|press|phỏng vấn|báo cáo)/i.test(t)) {
+        return {
+          startPose: isPrimary ? 'podium_speak' : 'talk',
+          endPose: isPrimary ? 'podium_speak' : 'talk',
+          prop: isPrimary ? 'microphone' : 'clipboard',
+          alertIcon: 'none',
+          moveDelta: 0.02,
+        };
+      }
+      if (isConfrontation) {
+        return {
+          startPose: 'argue',
+          endPose: 'argue',
+          prop: 'none',
+          alertIcon: '!',
+          moveDelta: 0.06,
+        };
+      }
+      return {
+        startPose: 'walk',
+        endPose: 'talk',
+        prop: 'none',
+        alertIcon: 'none',
+        moveDelta: 0.1,
+      };
+    };
+
     // Match any characters mentioned by proper name or first name in THIS scene (e.g. "Jason", "Richard", "Ông Minh")
     for (const ch of characters) {
       if (
@@ -1955,64 +2124,86 @@ export function parseScriptLocally(rawScript: string): CrimeCaseProject {
         actors.length < 4
       ) {
         const isLeft = actors.length % 2 === 0;
+        const act = inferScriptAction(actors.length === 0);
+        const baseStart = isLeft ? 0.24 : 0.74;
+        const baseEnd = clamp(isLeft ? baseStart + act.moveDelta : baseStart - act.moveDelta, 0.1, 0.9);
         actors.push({
           id: uid('act'),
           characterId: ch.id,
-          startX: isLeft ? 0.24 : 0.72,
-          endX: isLeft ? 0.36 : 0.64,
+          startX: baseStart,
+          endX: baseEnd,
           facing: isLeft ? 'right' : 'left',
-          startPose: universalFx.isFight ? 'run' : 'walk',
-          endPose: universalFx.isFight ? 'fight' : isConfrontation ? 'argue' : 'talk',
-          prop: 'none',
-          dialogue: actors.length === 0 ? dialogues[0] : undefined,
-          dialogueStart: 1.2,
+          startPose: act.startPose,
+          endPose: act.endPose,
+          prop: act.prop,
+          dialogue: actors.length === 0 ? dialogues[0] : dialogues[1],
+          dialogueStart: actors.length === 0 ? 1.1 : 3.2,
           dialogueDuration: 3.6,
+          alertIcon: act.alertIcon,
         });
       }
     }
 
-    // Merge Universal Archetype Actors only if no specific scene actors matched yet (prevents leaking lawyer into driveway!)
-    if (actors.length === 0) {
+    // Merge explicitly matched Universal Archetype Actors in THIS scene (doctor, guard, teacher, student, prisoner, chef, etc.)
+    if (actors.length < 3) {
       const uniActors = buildUniversalSceneActors(raw, characters, dialogues, universalFx);
       for (const ua of uniActors) {
+        // Avoid leaking courtroom-only roles into outdoor street/driveway scenes
+        if (
+          setting !== 'courtroom' &&
+          (ua.characterId === 'u_judge' || ua.characterId === 'u_lawyer') &&
+          actors.length > 0
+        ) {
+          continue;
+        }
         if (!actors.some((a) => a.characterId === ua.characterId) && actors.length < 4) {
+          // Place on opposite side if an actor is already on left/right
+          if (actors.length > 0 && Math.abs(actors[0].endX - ua.endX) < 0.2) {
+            ua.startX = actors[0].endX > 0.5 ? 0.24 : 0.74;
+            ua.endX = actors[0].endX > 0.5 ? 0.36 : 0.64;
+            ua.facing = actors[0].endX > 0.5 ? 'right' : 'left';
+          }
           actors.push(ua);
         }
       }
     }
 
-    // UNIVERSAL GUARANTEE: Never leave a non-vehicle scene visually empty!
+    // UNIVERSAL GUARANTEE: Never leave a non-vehicle scene visually empty — and act out the real script verb!
     if (actors.length === 0 && vehicles.length === 0 && creatures.length === 0) {
       const first = characters[0];
       const second = characters[1];
+      const act1 = inferScriptAction(true);
+      const act2 = inferScriptAction(false);
       if (first) {
         actors.push({
           id: uid('act'),
           characterId: first.id,
-          startX: 0.28,
-          endX: 0.38,
+          startX: 0.24,
+          endX: clamp(0.24 + act1.moveDelta, 0.12, 0.85),
           facing: 'right',
-          startPose: 'walk',
-          endPose: universalFx.isFight ? 'fight' : 'talk',
-          prop: 'none',
+          startPose: act1.startPose,
+          endPose: act1.endPose,
+          prop: act1.prop,
           dialogue: dialogues[0],
           dialogueStart: 1.0,
           dialogueDuration: 4.0,
+          alertIcon: act1.alertIcon,
         });
       }
       if (second) {
         actors.push({
           id: uid('act'),
           characterId: second.id,
-          startX: 0.7,
-          endX: 0.64,
+          startX: 0.74,
+          endX: clamp(0.74 - act2.moveDelta, 0.15, 0.88),
           facing: 'left',
-          startPose: 'idle',
-          endPose: universalFx.isFight ? 'fight' : 'talk',
-          prop: 'none',
+          startPose: act2.startPose,
+          endPose: act2.endPose,
+          prop: act2.prop,
           dialogue: dialogues[1],
           dialogueStart: 3.2,
           dialogueDuration: 3.2,
+          alertIcon: act2.alertIcon,
         });
       }
     }
@@ -2025,15 +2216,21 @@ export function parseScriptLocally(rawScript: string): CrimeCaseProject {
     }
 
     const camera: CameraMode =
-      isBeastAttack || setting === 'highway_chase'
+      isBeastAttack || setting === 'highway_chase' || universalFx.isFight || universalFx.isFire
         ? 'shake'
-        : isConfrontation || isWarehouseReveal || isTaser || isShoot
+        : isConfrontation || isWarehouseReveal || isTaser || isShoot || setting === 'courtroom'
           ? 'zoom_in'
-          : isPressScene || isOfficeScene || isNewsClosing || isInterrogation
+          : isPressScene || isOfficeScene || isNewsClosing || isInterrogation || setting === 'hospital' || setting === 'prison'
             ? 'closeup'
-            : isChase
+            : isChase || setting === 'airport_station' || setting === 'river_bridge'
               ? 'pan_right'
-              : setting === 'village' || setting === 'forest_road' || setting === 'suburb_neighborhood'
+              : setting === 'village' ||
+                  setting === 'forest_road' ||
+                  setting === 'suburb_neighborhood' ||
+                  setting === 'park_plaza' ||
+                  setting === 'rooftop' ||
+                  setting === 'gas_station' ||
+                  setting === 'construction_factory'
                 ? 'wide'
                 : 'medium';
 
@@ -2051,11 +2248,8 @@ export function parseScriptLocally(rawScript: string): CrimeCaseProject {
     const duration = clamp(Math.round(Math.max(5.5, fullNarration.length / 22) * 2) / 2, 5.5, 13.0);
 
     const effectiveSetting: SceneSetting =
-      setting === 'suburb_neighborhood' &&
-      universalFx.overlayProps.some((p) =>
-        ['hospital_bed', 'judge_bench', 'school_board', 'jail_bars', 'cafe_table', 'hacker_desk', 'airplane_cabin'].includes(p),
-      )
-        ? 'house_interior'
+      setting === 'suburb_neighborhood' && universalFx.overlayProps.includes('hacker_desk')
+        ? 'office'
         : setting;
 
     return {
@@ -2064,7 +2258,15 @@ export function parseScriptLocally(rawScript: string): CrimeCaseProject {
       timestamp,
       locationLabel,
       setting: effectiveSetting,
-      timeOfDay: effectiveSetting === 'house_interior' ? 'interior' : timeOfDay,
+      timeOfDay:
+        effectiveSetting === 'house_interior' ||
+        effectiveSetting === 'office' ||
+        effectiveSetting === 'hospital' ||
+        effectiveSetting === 'prison' ||
+        effectiveSetting === 'school' ||
+        effectiveSetting === 'restaurant_bar'
+          ? 'interior'
+          : timeOfDay,
       weather,
       duration,
       camera,
@@ -2106,10 +2308,10 @@ export function parseScriptLocally(rawScript: string): CrimeCaseProject {
  * cutting token cost by ~75% while guaranteeing 100% of scenes are preserved without truncation!
  */
 const COMPACT_AI_PROMPT = `2D Stickman storyboard director. Given numbered scenes "i|loc|text", return ONLY minified JSON (no markdown, DO NOT repeat narration):
-{"t":"short title","c":[{"id":"c1","n":"Name","r":"police|swat|detective|ranger|rescue|villager|official|reporter|civilian|suspect|victim|witness","h":"none|police_cap|tactical_helmet|hardhat|chef_hat|doctor_headband|fedora|ranger_hat|rescue_helmet|cap|beanie|mask|hair_long|hijab|crown","o":"casual|suit|lab_coat|apron|vest|hoodie|robe|firefighter","col":"#3b82f6","sc":1}],"s":[{"i":0,"bg":"street_night|convenience_store|alleyway|house_interior|highway_chase|interrogation_room|bank_lobby|parking_lot|village|forest_road|dense_forest|warehouse|suburb_neighborhood|office|press_media|police_station|news_studio","tod":"day|dusk|night|interior","cam":"wide|medium|closeup|pan_right|zoom_in|shake","ov":["for_sale_sign|viral_social|email_alerts|press_flashes|hospital_bed|judge_bench|school_board|jail_bars|cafe_table|hacker_desk|fire_flames|water_bridge|airplane_cabin|gas_pump|chalk_outline"],"sg":"optional short sign","act":[["c1",0.25,0.4,"r","walk","argue","none","optional quote"]],"veh":[["police_car|ambulance|fire_truck|helicopter|motorcycle|rescue_truck|taxi|boat|suspect_car",-0.2,0.2,"r",1]],"cr":[["leopard|k9_dog|wolf|bear","label",0.9,0.6,"l","leap|prowl|hide|sniff|bark"]],"dr":[[0.2,0.8,1]],"sfx":["siren|radio|footsteps_run|gunshot|taser|handcuffs|alarm|roar|dog_bark|drone_hum|suspense_hit"]}]}
-Poses: idle,walk,run,flee,argue,fight,film_phone,podium_speak,sit_desk,type_computer,treat_patient,wave,hands_up,aim_gun,aim_flashlight,cuffed,kneel,fallen,talk,radio,phone,point,crouch,steal,inspect,shoot,taser.
-Props: none,pistol,rifle,taser,flashlight,baton,handcuffs,knife,crowbar,loot_bag,clipboard,megaphone,phone,microphone,briefcase,medical_kit,gavel,fire_hose,laptop.
-Return one entry in "s" for EVERY scene index i. Keep names/quotes in script language.`;
+{"t":"short title","c":[{"id":"c1","n":"Name","r":"police|swat|detective|ranger|rescue|villager|official|reporter|civilian|suspect|victim|witness","h":"none|police_cap|tactical_helmet|hardhat|chef_hat|doctor_headband|fedora|ranger_hat|rescue_helmet|cap|beanie|mask|hair_long|hijab|crown","o":"casual|suit|lab_coat|apron|vest|hoodie|robe|firefighter","col":"#3b82f6","sc":1}],"s":[{"i":0,"bg":"street_night|convenience_store|alleyway|house_interior|highway_chase|interrogation_room|bank_lobby|parking_lot|village|forest_road|dense_forest|warehouse|suburb_neighborhood|office|press_media|police_station|news_studio|courtroom|hospital|prison|school|restaurant_bar|airport_station|gas_station|river_bridge|park_plaza|construction_factory|rooftop","tod":"day|dusk|night|interior","cam":"wide|medium|closeup|pan_right|zoom_in|shake","ov":["for_sale_sign|viral_social|email_alerts|press_flashes|hospital_bed|judge_bench|school_board|jail_bars|cafe_table|hacker_desk|fire_flames|water_bridge|airplane_cabin|gas_pump|chalk_outline"],"sg":"optional short sign","act":[["c1",0.25,0.4,"r","walk","argue","none","optional quote"]],"veh":[["police_car|ambulance|fire_truck|helicopter|motorcycle|rescue_truck|taxi|boat|suspect_car|delivery_van",-0.2,0.2,"r",1]],"cr":[["leopard|k9_dog|dog|wolf|bear","label",0.9,0.6,"l","leap|prowl|hide|sniff|bark"]],"dr":[[0.2,0.8,1]],"sfx":["siren|radio|footsteps_run|gunshot|taser|handcuffs|alarm|roar|dog_bark|drone_hum|suspense_hit"]}]}
+Poses: idle,walk,run,flee,argue,fight,throw_item,film_phone,podium_speak,sit_desk,type_computer,treat_patient,wave,hands_up,aim_gun,aim_flashlight,cuffed,kneel,fallen,talk,radio,phone,point,crouch,steal,inspect,shoot,taser.
+Props: none,pistol,rifle,taser,flashlight,baton,handcuffs,knife,crowbar,loot_bag,clipboard,megaphone,phone,microphone,briefcase,medical_kit,gavel,fire_hose,laptop,package_box.
+Return one entry in "s" for EVERY scene index i matching exact location, characters, and actions from text. Keep names/quotes in script language.`;
 
 function extractJsonBlock(text: string): any {
   const trimmed = text.trim();

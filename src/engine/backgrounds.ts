@@ -65,6 +65,16 @@ function drawSkyGradient(ctx: CanvasRenderingContext2D, timeOfDay: TimeOfDay) {
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 }
 
+function drawStars(ctx: CanvasRenderingContext2D, t: number) {
+  for (let i = 0; i < 42; i++) {
+    const sx = (i * 197 + 43) % CANVAS_W;
+    const sy = (i * 79 + 19) % 240;
+    const alpha = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * 2.2 + i));
+    ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
+    ctx.fillRect(sx, sy, i % 4 === 0 ? 2.5 : 1.6, i % 4 === 0 ? 2.5 : 1.6);
+  }
+}
+
 function drawStreetLamp(ctx: CanvasRenderingContext2D, x: number, groundY: number, flicker = 1) {
   // Pole
   ctx.strokeStyle = '#334155';
@@ -1170,6 +1180,531 @@ export function drawBackground(
 
     // Polished hardwood courtroom floor
     ctx.fillStyle = '#17110d';
+    ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
+  } else if (setting === 'hospital') {
+    // Clinical Hospital / ER Interior
+    ctx.fillStyle = '#132030';
+    ctx.fillRect(0, 0, CANVAS_W, GROUND_Y);
+    // Upper sterile wall band + lower teal medical wainscoting
+    ctx.fillStyle = '#1b2e42';
+    ctx.fillRect(0, 0, CANVAS_W, 330);
+    ctx.fillStyle = '#134e4a';
+    ctx.fillRect(0, 330, CANVAS_W, 12);
+
+    // Overhead fluorescent medical ceiling panels
+    for (const lx of [260, 640, 1020]) {
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(lx - 75, 16, 150, 10);
+      const glow = ctx.createLinearGradient(lx, 26, lx, GROUND_Y);
+      glow.addColorStop(0, 'rgba(224, 242, 254, 0.22)');
+      glow.addColorStop(1, 'rgba(224, 242, 254, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.moveTo(lx - 75, 26);
+      ctx.lineTo(lx + 75, 26);
+      ctx.lineTo(lx + 210, GROUND_Y);
+      ctx.lineTo(lx - 210, GROUND_Y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Double swinging ER doors with glowing red cross emblem
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(110, 195, 180, GROUND_Y - 195);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(110, 195, 180, GROUND_Y - 195);
+    ctx.fillStyle = '#38bdf8';
+    ctx.globalAlpha = 0.25;
+    ctx.fillRect(128, 225, 62, 115);
+    ctx.fillRect(210, 225, 62, 115);
+    ctx.globalAlpha = 1;
+    // Red cross sign above door
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(190, 130, 20, 48);
+    ctx.fillRect(176, 144, 48, 20);
+
+    // Privacy curtain rail & draped curtain on right
+    ctx.fillStyle = '#0f766e';
+    ctx.fillRect(820, 140, 380, GROUND_Y - 140);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let cx = 840; cx < 1190; cx += 34) {
+      ctx.fillRect(cx, 140, 12, GROUND_Y - 140);
+    }
+
+    // Hospital bed + IV drip + live ECG monitor
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(855, GROUND_Y - 76, 230, 22);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(865, GROUND_Y - 94, 52, 18);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(855, GROUND_Y - 54, 12, 54);
+    ctx.fillRect(1073, GROUND_Y - 54, 12, 54);
+    // Live ECG monitor
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(670, 240, 126, 86);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(670, 240, 126, 86);
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    const beatX = (t * 70) % 82;
+    ctx.moveTo(680, 286);
+    ctx.lineTo(680 + beatX, 286);
+    ctx.lineTo(687 + beatX, 260);
+    ctx.lineTo(695 + beatX, 306);
+    ctx.lineTo(702 + beatX, 286);
+    ctx.lineTo(786, 286);
+    ctx.stroke();
+
+    // Tiled clinical floor
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 1;
+    for (let tx = 0; tx < CANVAS_W; tx += 80) {
+      ctx.beginPath();
+      ctx.moveTo(tx, GROUND_Y);
+      ctx.lineTo(tx - 40, CANVAS_H);
+      ctx.stroke();
+    }
+  } else if (setting === 'prison') {
+    // Concrete Prison Cell Block
+    ctx.fillStyle = '#151921';
+    ctx.fillRect(0, 0, CANVAS_W, GROUND_Y);
+    // Concrete cinder-block lines
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+    ctx.lineWidth = 1;
+    for (let y = 60; y < GROUND_Y; y += 36) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(CANVAS_W, y);
+      ctx.stroke();
+    }
+    // Small high barred cell window with moonbeam
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(880, 95, 190, 95);
+    ctx.fillStyle = '#38bdf8';
+    ctx.globalAlpha = 0.25;
+    ctx.fillRect(880, 95, 190, 95);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 6;
+    for (let wx = 915; wx < 1070; wx += 36) {
+      ctx.beginPath();
+      ctx.moveTo(wx, 95);
+      ctx.lineTo(wx, 190);
+      ctx.stroke();
+    }
+    // Steel cell wall bars across center-back
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 10;
+    for (let bx = 110; bx < 760; bx += 68) {
+      ctx.beginPath();
+      ctx.moveTo(bx, 50);
+      ctx.lineTo(bx, GROUND_Y);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(90, 48, 690, 22);
+    ctx.fillRect(90, 285, 690, 16);
+    // Cell plaque
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(790, 210, 74, 30);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 13px "JetBrains Mono", monospace';
+    ctx.fillText('CELL 04', 798, 230);
+    // Bunk bed silhouette on right
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(910, GROUND_Y - 110, 240, 12);
+    ctx.fillRect(910, GROUND_Y - 220, 240, 12);
+    ctx.fillRect(910, GROUND_Y - 220, 10, 220);
+    ctx.fillRect(1140, GROUND_Y - 220, 10, 220);
+    // Concrete floor
+    ctx.fillStyle = '#0f131a';
+    ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
+  } else if (setting === 'school') {
+    // Classroom / School Interior
+    ctx.fillStyle = '#1e2633';
+    ctx.fillRect(0, 0, CANVAS_W, GROUND_Y);
+    // Bright classroom windows on left
+    for (const wx of [60, 185]) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.globalAlpha = 0.25;
+      ctx.fillRect(wx, 120, 96, 210);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(wx, 120, 96, 210);
+    }
+    // Large green chalkboard
+    ctx.fillStyle = '#14532d';
+    ctx.fillRect(340, 118, 620, 225);
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(340, 118, 620, 225);
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.5)';
+    ctx.font = 'bold 18px "JetBrains Mono", monospace';
+    ctx.fillText('A + B = C', 390, 185);
+    ctx.fillRect(390, 215, 290, 5);
+    ctx.fillRect(390, 245, 220, 5);
+    ctx.fillRect(390, 275, 340, 5);
+    // Wall clock
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(1090, 145, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(1090, 145);
+    ctx.lineTo(1090, 126);
+    ctx.moveTo(1090, 145);
+    ctx.lineTo(1106, 148);
+    ctx.stroke();
+    // Student desks row
+    for (const dx of [200, 480, 760, 1020]) {
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(dx - 64, GROUND_Y - 82, 128, 12);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(dx - 54, GROUND_Y - 70, 8, 70);
+      ctx.fillRect(dx + 46, GROUND_Y - 70, 8, 70);
+    }
+    // Classroom floor
+    ctx.fillStyle = '#1c1917';
+    ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
+  } else if (setting === 'restaurant_bar') {
+    // Warm Restaurant / Cafe / Bar
+    ctx.fillStyle = '#1b1418';
+    ctx.fillRect(0, 0, CANVAS_W, GROUND_Y);
+    // Brick / wood accent wall
+    ctx.fillStyle = '#291a1c';
+    ctx.fillRect(0, 260, CANVAS_W, GROUND_Y - 260);
+    // Neon OPEN / BAR sign
+    const neonPulse = 0.8 + Math.sin(t * 5) * 0.2;
+    ctx.save();
+    ctx.strokeStyle = `rgba(244, 63, 94, ${neonPulse})`;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(110, 110, 150, 52);
+    ctx.fillStyle = `rgba(251, 113, 133, ${neonPulse})`;
+    ctx.font = 'bold 22px "JetBrains Mono", monospace';
+    ctx.fillText('CAFE • BAR', 124, 144);
+    ctx.restore();
+    // Hanging warm pendant lamps
+    for (const lx of [340, 640, 940]) {
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lx, 0);
+      ctx.lineTo(lx, 125);
+      ctx.stroke();
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(lx, 136, 18, Math.PI, 0);
+      ctx.fill();
+      const beam = ctx.createLinearGradient(lx, 140, lx, GROUND_Y);
+      beam.addColorStop(0, 'rgba(251, 191, 36, 0.24)');
+      beam.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(lx - 18, 140);
+      ctx.lineTo(lx + 18, 140);
+      ctx.lineTo(lx + 145, GROUND_Y);
+      ctx.lineTo(lx - 145, GROUND_Y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Back bar counter + shelf bottles
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(760, GROUND_Y - 108, 430, 108);
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(748, GROUND_Y - 118, 454, 14);
+    for (let bx = 800; bx < 1160; bx += 36) {
+      ctx.fillStyle = bx % 72 === 0 ? '#22c55e' : '#f59e0b';
+      ctx.fillRect(bx, GROUND_Y - 196, 12, 34);
+    }
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(785, GROUND_Y - 162, 390, 8);
+    // Dining tables on left
+    for (const tx of [240, 520]) {
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(tx - 72, GROUND_Y - 88, 144, 12);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(tx - 6, GROUND_Y - 76, 12, 76);
+    }
+    // Polished dark tile floor
+    ctx.fillStyle = '#120d10';
+    ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
+  } else if (setting === 'airport_station') {
+    // Airport Terminal / Train Station Concourse
+    drawSkyGradient(ctx, timeOfDay);
+    // Giant arched terminal glass wall
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 6;
+    for (let gx = 0; gx <= CANVAS_W; gx += 160) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 70);
+      ctx.lineTo(gx, GROUND_Y);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, 0, CANVAS_W, 82);
+    // Distant airplane / high-speed train silhouette outside glass
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.35)';
+    ctx.beginPath();
+    ctx.roundRect(140, 320, 320, 44, 22);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(185, 320);
+    ctx.lineTo(145, 255);
+    ctx.lineTo(220, 320);
+    ctx.closePath();
+    ctx.fill();
+    // Glowing Departures Board in center
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(460, 118, 380, 155);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(460, 118, 380, 155);
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 16px "JetBrains Mono", monospace';
+    ctx.fillText('DEPARTURES / GATE B12', 485, 148);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '13px "JetBrains Mono", monospace';
+    ctx.fillText('FLT 402   ON TIME    GATE 12', 485, 184);
+    ctx.fillText('TRN 118   BOARDING   PLAT 04', 485, 214);
+    ctx.fillStyle = '#f87171';
+    ctx.fillText('FLT 889   DELAYED    GATE 07', 485, 244);
+    // Polished airport terrazzo floor
+    ctx.fillStyle = '#162030';
+    ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
+  } else if (setting === 'gas_station') {
+    // 24H Roadside Gas Station
+    drawSkyGradient(ctx, timeOfDay);
+    if (timeOfDay === 'night') drawStars(ctx, t);
+    // Illuminated canopy roof
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(140, 145, 1000, 42);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(140, 187, 1000, 12);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('FUEL 24H • MINI MART', CANVAS_W / 2, 173);
+    ctx.textAlign = 'left';
+    // Canopy pillars & downward glow
+    for (const px of [240, 640, 1040]) {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(px - 14, 199, 28, GROUND_Y - 199);
+    }
+    const canopyGlow = ctx.createLinearGradient(0, 199, 0, GROUND_Y);
+    canopyGlow.addColorStop(0, 'rgba(248, 250, 252, 0.2)');
+    canopyGlow.addColorStop(1, 'rgba(248, 250, 252, 0)');
+    ctx.fillStyle = canopyGlow;
+    ctx.fillRect(160, 199, 960, GROUND_Y - 199);
+    // Red & Blue fuel dispensers
+    for (const gx of [360, 840]) {
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(gx, GROUND_Y - 140, 78, 140);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(gx + 10, GROUND_Y - 120, 58, 42);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(gx + 16, GROUND_Y - 112, 46, 24);
+    }
+    // Forecourt asphalt
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(0, GROUND_Y + 4, CANVAS_W, 4);
+  } else if (setting === 'river_bridge') {
+    // River / Bridge / Waterfront Panorama
+    drawSkyGradient(ctx, timeOfDay);
+    if (timeOfDay === 'night') drawStars(ctx, t);
+    // Distant hills & skyline across water
+    ctx.fillStyle = timeOfDay === 'day' ? '#334155' : '#0f172a';
+    ctx.beginPath();
+    ctx.moveTo(0, 395);
+    ctx.lineTo(240, 325);
+    ctx.lineTo(540, 365);
+    ctx.lineTo(860, 300);
+    ctx.lineTo(1120, 345);
+    ctx.lineTo(CANVAS_W, 320);
+    ctx.lineTo(CANVAS_W, 430);
+    ctx.lineTo(0, 430);
+    ctx.closePath();
+    ctx.fill();
+    // Shimmering water expanse
+    ctx.fillStyle = timeOfDay === 'day' ? '#0369a1' : '#082f49';
+    ctx.fillRect(0, 395, CANVAS_W, GROUND_Y - 395);
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.32)';
+    ctx.lineWidth = 2;
+    for (let wy = 415; wy < GROUND_Y - 12; wy += 24) {
+      ctx.beginPath();
+      for (let wx = 0; wx <= CANVAS_W; wx += 48) {
+        ctx.lineTo(wx, wy + Math.sin(wx * 0.025 + t * 3.5 + wy) * 4);
+      }
+      ctx.stroke();
+    }
+    // Steel suspension bridge towers & cables behind walkway
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 10;
+    for (const tx of [290, 990]) {
+      ctx.beginPath();
+      ctx.moveTo(tx, 110);
+      ctx.lineTo(tx, GROUND_Y);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 290);
+    ctx.quadraticCurveTo(290, 110, 640, 340);
+    ctx.quadraticCurveTo(990, 110, CANVAS_W, 290);
+    ctx.stroke();
+    // Bridge pedestrian railing
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, GROUND_Y - 78);
+    ctx.lineTo(CANVAS_W, GROUND_Y - 78);
+    ctx.stroke();
+    for (let rx = 20; rx < CANVAS_W; rx += 56) {
+      ctx.beginPath();
+      ctx.moveTo(rx, GROUND_Y - 78);
+      ctx.lineTo(rx, GROUND_Y);
+      ctx.stroke();
+    }
+    // Bridge concrete deck
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
+  } else if (setting === 'park_plaza') {
+    // Public Park / City Square
+    drawSkyGradient(ctx, timeOfDay);
+    if (timeOfDay === 'night') drawStars(ctx, t);
+    // Distant city buildings beyond trees
+    ctx.fillStyle = timeOfDay === 'day' ? '#334155' : '#0f172a';
+    for (let bx = 40; bx < CANVAS_W; bx += 140) {
+      const bh = 140 + ((bx * 17) % 130);
+      ctx.fillRect(bx, GROUND_Y - 120 - bh, 100, bh + 120);
+    }
+    // Lush park trees
+    for (const tx of [140, 390, 890, 1140]) {
+      ctx.fillStyle = '#451a03';
+      ctx.fillRect(tx - 10, GROUND_Y - 155, 20, 155);
+      ctx.fillStyle = timeOfDay === 'day' ? '#15803d' : '#14532d';
+      ctx.beginPath();
+      ctx.arc(tx, GROUND_Y - 185, 62, 0, Math.PI * 2);
+      ctx.arc(tx - 40, GROUND_Y - 155, 44, 0, Math.PI * 2);
+      ctx.arc(tx + 40, GROUND_Y - 155, 44, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Center plaza fountain silhouette
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(555, GROUND_Y - 32, 170, 32);
+    ctx.fillRect(625, GROUND_Y - 92, 30, 60);
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.6)';
+    ctx.lineWidth = 3;
+    const sp = Math.sin(t * 7) * 6;
+    ctx.beginPath();
+    ctx.moveTo(640, GROUND_Y - 92);
+    ctx.quadraticCurveTo(605, GROUND_Y - 138 + sp, 580, GROUND_Y - 32);
+    ctx.moveTo(640, GROUND_Y - 92);
+    ctx.quadraticCurveTo(675, GROUND_Y - 138 - sp, 700, GROUND_Y - 32);
+    ctx.stroke();
+    // Wooden park benches
+    for (const bx of [240, 960]) {
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(bx - 52, GROUND_Y - 46, 104, 14);
+      ctx.fillRect(bx - 52, GROUND_Y - 26, 104, 8);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(bx - 42, GROUND_Y - 26, 8, 26);
+      ctx.fillRect(bx + 34, GROUND_Y - 26, 8, 26);
+    }
+    // Park cobblestone walkway
+    ctx.fillStyle = timeOfDay === 'day' ? '#334155' : '#1e293b';
+    ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
+  } else if (setting === 'construction_factory') {
+    // Construction Site / Industrial Factory
+    drawSkyGradient(ctx, timeOfDay);
+    if (timeOfDay === 'night') drawStars(ctx, t);
+    // Steel tower crane silhouette
+    ctx.strokeStyle = '#ca8a04';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(960, GROUND_Y);
+    ctx.lineTo(960, 90);
+    ctx.lineTo(1005, 90);
+    ctx.lineTo(1005, GROUND_Y);
+    ctx.moveTo(520, 115);
+    ctx.lineTo(1160, 115);
+    ctx.stroke();
+    // Industrial factory sheds & steel scaffolding
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(60, 240, 420, GROUND_Y - 240);
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 3;
+    for (let sx = 90; sx < 460; sx += 75) {
+      ctx.beginPath();
+      ctx.moveTo(sx, 240);
+      ctx.lineTo(sx, GROUND_Y);
+      ctx.stroke();
+    }
+    // Yellow-black hazard barriers & orange safety cones
+    for (const hx of [200, 620, 1040]) {
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(hx - 65, GROUND_Y - 64, 130, 22);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(hx - 40, GROUND_Y - 64, 22, 22);
+      ctx.fillRect(hx + 12, GROUND_Y - 64, 22, 22);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(hx - 54, GROUND_Y - 42, 8, 42);
+      ctx.fillRect(hx + 46, GROUND_Y - 42, 8, 42);
+    }
+    // Concrete industrial ground
+    ctx.fillStyle = '#18181b';
+    ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
+  } else if (setting === 'rooftop') {
+    // High-rise City Rooftop Panorama
+    drawSkyGradient(ctx, timeOfDay);
+    if (timeOfDay === 'night') drawStars(ctx, t);
+    // City skyline below the rooftop edge
+    const bldgs = [
+      { x: 20, w: 120, h: 250 },
+      { x: 160, w: 95, h: 310 },
+      { x: 280, w: 140, h: 220 },
+      { x: 450, w: 110, h: 340 },
+      { x: 610, w: 130, h: 270 },
+      { x: 780, w: 120, h: 350 },
+      { x: 930, w: 150, h: 240 },
+      { x: 1110, w: 140, h: 295 },
+    ];
+    for (const b of bldgs) {
+      ctx.fillStyle = timeOfDay === 'day' ? '#334155' : '#0b1120';
+      ctx.fillRect(b.x, GROUND_Y - 60 - b.h, b.w, b.h + 60);
+      // Glowing skyline windows
+      ctx.fillStyle = timeOfDay === 'day' ? 'rgba(148,163,184,0.35)' : 'rgba(250, 204, 21, 0.45)';
+      for (let wy = GROUND_Y - 40 - b.h; wy < GROUND_Y - 85; wy += 24) {
+        for (let wx = b.x + 14; wx < b.x + b.w - 18; wx += 22) {
+          if ((wx + wy) % 3 !== 0) ctx.fillRect(wx, wy, 10, 12);
+        }
+      }
+    }
+    // Blinking red aviation beacon on tallest tower
+    if (Math.sin(t * 5) > 0) {
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(840, GROUND_Y - 418, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Rooftop HVAC box on left + concrete parapet wall
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(90, GROUND_Y - 122, 140, 72);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, GROUND_Y - 58, CANVAS_W, 58);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(0, GROUND_Y - 66, CANVAS_W, 10);
+    // Rooftop gravel/concrete floor
+    ctx.fillStyle = '#111827';
     ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
   } else {
     // parking_lot

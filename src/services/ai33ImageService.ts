@@ -74,20 +74,44 @@ export function buildStickmanImagePrompt(
         ? ', atmospheric light mist'
         : '';
 
+  const settingReadable = scene.setting.replace(/_/g, ' ');
+  const actorSummary =
+    scene.actors.length > 0
+      ? `Characters in frame: ${scene.actors
+          .map((a) => `${a.endPose.replace(/_/g, ' ')}${a.prop !== 'none' ? ` holding ${a.prop.replace(/_/g, ' ')}` : ''}`)
+          .join(', ')}.`
+      : '';
+  const vehicleSummary =
+    scene.vehicles.length > 0
+      ? `Vehicles present: ${scene.vehicles.map((v) => v.type.replace(/_/g, ' ')).join(', ')}.`
+      : '';
+  const creatureSummary =
+    scene.creatures && scene.creatures.length > 0
+      ? `Animals/creatures present: ${scene.creatures.map((c) => `${c.type.replace(/_/g, ' ')} (${c.behavior})`).join(', ')}.`
+      : '';
+  const cctvNote = scene.cctvMode ? 'Security CCTV camera angle with subtle wide-angle framing.' : '';
+
   if (mode === 'ai_stickman_art') {
     return [
       'Clean 2D flat vector stickman documentary illustration, dark slate and crisp line-art comic style like YouTube True Crime / Cops stickman reconstruction videos.',
       'All people MUST be drawn as expressive minimalist white/light-gray 2D stickman figures wearing simple recognizable colored clothing/accessories matching their roles.',
-      `Scene setting: ${scene.locationLabel} (${timeWord}${weatherWord}).`,
-      `Action happening in this frame: ${scene.title}. ${scene.narration}`,
+      `Exact architectural setting: ${settingReadable} — ${scene.locationLabel} (${timeWord}${weatherWord}).`,
+      actorSummary,
+      vehicleSummary,
+      creatureSummary,
+      cctvNote,
+      `Exact script event happening in this frame: ${scene.title}. ${scene.narration}`,
       'Cinematic 2D side-view framing, clean flat shading, high contrast, NO text, NO captions, NO speech bubbles, NO watermarks.',
-    ].join(' ');
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   // ai_backdrop_hybrid: clean background with empty floor so our live animated 2D stickmen walk on top!
   return [
     'Clean 2D flat vector documentary background illustration for a YouTube stickman animation video.',
-    `Location: ${scene.locationLabel} — ${scene.title} (${timeWord}${weatherWord}).`,
+    `Exact architectural location: ${settingReadable} — ${scene.locationLabel} (${timeWord}${weatherWord}).`,
+    `Story atmosphere context: ${scene.title}.`,
     '2D side-view perspective with clear flat ground/floor across the lower third so animated 2D characters can stand on it.',
     'Dark moody slate palette, crisp architectural vector shapes, absolutely NO people, NO characters, NO stickmen, NO text, NO letters, NO watermarks.',
   ].join(' ');

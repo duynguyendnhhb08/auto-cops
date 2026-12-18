@@ -201,34 +201,54 @@ export function detectUniversalSceneEnhancements(
     resolvedSetting === 'street_night' ||
     resolvedSetting === 'village' ||
     resolvedSetting === 'forest_road' ||
-    resolvedSetting === 'dense_forest';
+    resolvedSetting === 'dense_forest' ||
+    resolvedSetting === 'park_plaza' ||
+    resolvedSetting === 'river_bridge' ||
+    resolvedSetting === 'gas_station' ||
+    resolvedSetting === 'construction_factory' ||
+    resolvedSetting === 'rooftop';
 
-  const isMedical = /(bệnh viện|phòng cấp cứu|phòng mổ|bác sĩ|xe cứu thương|bất tỉnh|ngất xỉu|hospital|emergency room|ambulance|clinic|doctor|病院|救急|병원|응급실|krankenhaus|notaufnahme|krankenwagen)/i.test(t);
+  const isMedical =
+    resolvedSetting === 'hospital' ||
+    /(bệnh viện|phòng cấp cứu|phòng mổ|bác sĩ|xe cứu thương|bất tỉnh|ngất xỉu|hospital|emergency room|ambulance|clinic|doctor|病院|救急|병원|응급실|krankenhaus|notaufnahme|krankenwagen)/i.test(t);
   const isCourt =
     resolvedSetting === 'courtroom' ||
     /(tòa án|phiên tòa|courtroom|gerichtssaal|vor gericht|gericht in|法廷|법정)/i.test(h) ||
     (!isOutdoorHeader && /(tòa án|phiên tòa|xét xử|thẩm phán|bồi thẩm|courtroom|trial|judge|verdict|法廷|裁判|법정|재판|gerichtssaal|verhandlung)/i.test(t));
-  const isSchool = /(trường học|lớp học|sân trường|đại học|school|classroom|university|学校|教室|학교|교실|schule|klassenzimmer)/i.test(t);
-  const isPrison = /(nhà tù|phòng giam|trại giam|song sắt|prison|jail|cell|inmate|刑務所|留置場|교도소|감옥|gefängnis|zelle)/i.test(t);
-  const isCafe = /(nhà hàng|quán ăn|quán cà phê|quán bar|restaurant|cafe|coffee|diner|bar|レストラン|カフェ|식당|카페|restaurant|café)/i.test(t);
+  const isSchool =
+    resolvedSetting === 'school' ||
+    /(trường học|lớp học|sân trường|đại học|school|classroom|university|学校|教室|학교|교실|schule|klassenzimmer)/i.test(t);
+  const isPrison =
+    resolvedSetting === 'prison' ||
+    /(nhà tù|phòng giam|trại giam|song sắt|prison|jail|cell|inmate|刑務所|留置場|교도소|감옥|gefängnis|zelle)/i.test(t);
+  const isCafe =
+    resolvedSetting === 'restaurant_bar' ||
+    /(nhà hàng|quán ăn|quán cà phê|quán bar|restaurant|cafe|coffee|diner|bar|レストラン|カフェ|식당|카페|restaurant|café)/i.test(t);
   const isHacker = /(hacker|máy chủ|phòng máy|mã độc|tấn công mạng|lập trình|server room|cyber|hack|ハッカー|サーバー|해커|서버|hacker|rechenzentrum)/i.test(t);
   const isFire = /(đám cháy|hỏa hoạn|cháy lớn|bốc cháy|ngọn lửa|cứu hỏa|fire|flames|burning|arson|explosion|火災|火事|炎|화재|불길|brand|feuer|flammen|explosion)/i.test(t);
-  const isWater = /(dòng sông|bờ biển|trên cầu|biển cả|con tàu|thuyền|river|bridge|ocean|beach|harbor|boat|ship|川|海|橋|船|강|바다|다리|배|fluss|brücke|meer|hafen|boot|schiff)/i.test(t);
-  const isPlane = /(máy bay|khoang hành khách|sân bay|chuyến bay|tàu hỏa|tàu điện|airplane|flight|airport|cabin|train|subway|飛行機|空港|電車|비행기|공항|지하철|flugzeug|flughafen|zug)/i.test(t);
-  const isGas = /(trạm xăng|cây xăng|gas station|petrol|fuel|ガソリンスタンド|주유소|tankstelle)/i.test(t);
+  const isWater =
+    resolvedSetting === 'river_bridge' ||
+    /(dòng sông|bờ biển|trên cầu|biển cả|con tàu|thuyền|river|bridge|ocean|beach|harbor|boat|ship|川|海|橋|船|강|바다|다리|배|fluss|brücke|meer|hafen|boot|schiff)/i.test(t);
+  const isPlane =
+    resolvedSetting === 'airport_station' ||
+    /(máy bay|khoang hành khách|sân bay|chuyến bay|tàu hỏa|tàu điện|airplane|flight|airport|cabin|train|subway|飛行機|空港|電車|비행기|공항|지하철|flugzeug|flughafen|zug)/i.test(t);
+  const isGas =
+    resolvedSetting === 'gas_station' ||
+    /(trạm xăng|cây xăng|gas station|petrol|fuel|ガソリンスタンド|주유소|tankstelle)/i.test(t);
   const isMurderScene = /(thi thể|án mạng|xác chết|hiện trường vụ án|murder|corpse|dead body|crime scene|遺体|殺人現場|시신|살인 현장|leiche|tatort)/i.test(t);
   const isFight = /(đánh nhau|ẩu đả|xô xát|đấm|tấn công nhau|fight|brawl|punch|assault|殴り合い|乱闘|싸움|난투|폭행|schlägerei|prügeln)/i.test(t);
 
-  if (isMedical && !isOutdoorHeader) overlayProps.push('hospital_bed');
+  // Only attach overlay props when the dedicated full-screen architectural setting isn't already drawing them!
+  if (isMedical && resolvedSetting !== 'hospital' && !isOutdoorHeader) overlayProps.push('hospital_bed');
   if (isCourt && resolvedSetting !== 'courtroom' && !isOutdoorHeader) overlayProps.push('judge_bench');
-  if (isSchool && !isOutdoorHeader) overlayProps.push('school_board');
-  if (isPrison && !isOutdoorHeader) overlayProps.push('jail_bars');
-  if (isCafe && !isOutdoorHeader) overlayProps.push('cafe_table');
+  if (isSchool && resolvedSetting !== 'school' && !isOutdoorHeader) overlayProps.push('school_board');
+  if (isPrison && resolvedSetting !== 'prison' && !isOutdoorHeader) overlayProps.push('jail_bars');
+  if (isCafe && resolvedSetting !== 'restaurant_bar' && !isOutdoorHeader) overlayProps.push('cafe_table');
   if (isHacker && !isOutdoorHeader) overlayProps.push('hacker_desk');
   if (isFire) overlayProps.push('fire_flames');
-  if (isWater) overlayProps.push('water_bridge');
-  if (isPlane && !isOutdoorHeader) overlayProps.push('airplane_cabin');
-  if (isGas) overlayProps.push('gas_pump');
+  if (isWater && resolvedSetting !== 'river_bridge') overlayProps.push('water_bridge');
+  if (isPlane && resolvedSetting !== 'airport_station' && !isOutdoorHeader) overlayProps.push('airplane_cabin');
+  if (isGas && resolvedSetting !== 'gas_station') overlayProps.push('gas_pump');
   if (isMurderScene) overlayProps.push('chalk_outline');
 
   if (/(lieferwagen|aus seinem fahrzeug|delivery van|xe giao hàng|xe tải giao)/i.test(t)) {
@@ -299,11 +319,24 @@ export function detectUniversalSceneEnhancements(
     });
   }
 
-  // Generate clean in-world building signboard when header specifies a named place
+  // Generate clean in-world building signboard when header specifies a named place/venue
   const cleanedHeader = header.replace(/^\d{1,2}:\d{2}(?::\d{2})?\s*[-–—]\s*/, '').trim();
+  const isNamedVenue =
+    isMedical ||
+    isCourt ||
+    isSchool ||
+    isPrison ||
+    isCafe ||
+    isPlane ||
+    isGas ||
+    isHacker ||
+    resolvedSetting === 'police_station' ||
+    resolvedSetting === 'bank_lobby' ||
+    resolvedSetting === 'convenience_store' ||
+    resolvedSetting === 'office' ||
+    resolvedSetting === 'construction_factory';
   const signText =
-    cleanedHeader &&
-    (isMedical || isCourt || isSchool || isPrison || isCafe || isPlane || isGas || isHacker)
+    cleanedHeader && cleanedHeader.length >= 3 && isNamedVenue
       ? cleanedHeader.slice(0, 30)
       : undefined;
 
