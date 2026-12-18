@@ -72,7 +72,8 @@
       {
         "provider": "github",
         "owner": "duynguyendnhhb08",
-        "repo": "auto-cops"
+        "repo": "auto-cops",
+        "releaseType": "release"
       }
     ]
   }
