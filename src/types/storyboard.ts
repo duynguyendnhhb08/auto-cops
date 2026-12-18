@@ -275,6 +275,8 @@ export interface StoryScene {
   customBgDataUrl?: string;
   aiVisualMode?: VisualRenderMode;
   aiImagePrompt?: string;
+  visualVariant?: number; // 0..5 unique framing/lighting variation so no two scenes look identical
+  lightingTint?: string; // subtle per-scene atmospheric color grade
   narration: string;
   voiceAudioUrl?: string;
   voiceTextKey?: string;

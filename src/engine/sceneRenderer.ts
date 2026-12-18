@@ -81,6 +81,23 @@ function drawWorldScene(
     isFullAiArt,
   );
 
+  // Per-scene atmospheric lighting & directional key-light variation so NO two scenes look identical
+  if (!isFullAiArt) {
+    const v = scene.visualVariant ?? 0;
+    if (scene.lightingTint) {
+      ctx.fillStyle = scene.lightingTint;
+      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    }
+    const beamX = v % 3 === 0 ? CANVAS_W * 0.22 : v % 3 === 1 ? CANVAS_W * 0.78 : CANVAS_W * 0.5;
+    const beamGrad = ctx.createRadialGradient(beamX, 120, 40, beamX, 340, 620);
+    const beamColor =
+      v % 2 === 0 ? 'rgba(148, 197, 255, 0.11)' : 'rgba(253, 224, 150, 0.10)';
+    beamGrad.addColorStop(0, beamColor);
+    beamGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = beamGrad;
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  }
+
   // In full AI Stickman Art mode, the Imagen 3 illustration depicts the characters/scene itself
   // (animated via camera Ken Burns pan/zoom), so only render live stickmen in 2D / Hybrid mode!
   if (!isFullAiArt) {
@@ -341,29 +358,34 @@ export function renderFrame(
   // =========================================================================
   // 16:9 WIDESCREEN HD LAYOUT (1280 x 720)
   // =========================================================================
-  let scale = 1;
-  let offsetX = 0;
-  let offsetY = 0;
+  const variant = scene.visualVariant ?? sceneIndex % 6;
+  const variantDriftDir = variant % 2 === 0 ? 1 : -1;
+  let scale = 1.02 + (variant % 3) * 0.025;
+  let offsetX = variantDriftDir * (14 - progress * 28);
+  let offsetY = -6;
 
   if (scene.camera === 'medium') {
-    scale = 1.08;
+    scale = 1.09;
+    offsetX = variantDriftDir * (18 - progress * 36);
     offsetY = -14;
   } else if (scene.camera === 'closeup') {
     scale = 1.24;
+    offsetX = variantDriftDir * (24 - progress * 20);
     offsetY = -30;
   } else if (scene.camera === 'pan_right') {
-    scale = 1.12;
-    offsetX = 48 - progress * 96;
+    scale = 1.13;
+    offsetX = 52 - progress * 104;
     offsetY = -12;
   } else if (scene.camera === 'pan_left') {
-    scale = 1.12;
-    offsetX = -48 + progress * 96;
+    scale = 1.13;
+    offsetX = -52 + progress * 104;
     offsetY = -12;
   } else if (scene.camera === 'zoom_in') {
-    scale = 1.02 + progress * 0.18;
+    scale = 1.03 + progress * 0.18;
+    offsetX = variantDriftDir * progress * 18;
     offsetY = -progress * 26;
   } else if (scene.camera === 'shake') {
-    scale = 1.05;
+    scale = 1.06;
     offsetX = Math.sin(sceneTime * 36) * 4.5;
     offsetY = Math.cos(sceneTime * 29) * 3.5;
   }

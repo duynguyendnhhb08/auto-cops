@@ -118,6 +118,11 @@ class CrimeAudioEngine {
     }
   }
 
+  clearVoiceBufferCache() {
+    this.stopVoice();
+    this.voiceBufferCache.clear();
+  }
+
   async loadVoiceBuffer(url: string): Promise<AudioBuffer> {
     const cached = this.voiceBufferCache.get(url);
     if (cached) return cached;

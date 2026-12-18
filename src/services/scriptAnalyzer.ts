@@ -851,8 +851,195 @@ function characterMentionedInScene(ch: CharacterProfile, sceneLower: string): bo
  * 0-Token Offline Universal Semantic Parser — handles unlimited scenes, 5 languages,
  * custom named characters, 60+ archetypes, 17 settings, 15 composable props & 10 vehicles.
  */
+const FRESH_CAST_COLORS = [
+  '#38bdf8', '#10b981', '#f59e0b', '#a855f7', '#fb7185', '#2dd4bf',
+  '#818cf8', '#f97316', '#22c55e', '#e879f9', '#eab308', '#60a5fa',
+  '#ef4444', '#14b8a6', '#c084fc', '#fb923c',
+];
+
+const CIVILIAN_OUTFITS: CharacterOutfit[] = ['casual', 'hoodie', 'vest', 'suit', 'trench_coat'];
+const MALE_HATS: CharacterHat[] = ['none', 'hair_short', 'cap', 'beanie', 'fedora'];
+const FEMALE_HATS: CharacterHat[] = ['hair_long', 'hair_short', 'beanie', 'none'];
+const SCENE_LIGHTING_TINTS = [
+  'rgba(56, 189, 248, 0.08)',  // cool steel blue
+  'rgba(245, 158, 11, 0.08)',  // documentary warm amber
+  'rgba(99, 102, 241, 0.09)',  // deep cinematic indigo
+  'rgba(16, 185, 129, 0.07)',  // forensic emerald
+  'rgba(244, 63, 94, 0.08)',   // dramatic tension crimson
+  'rgba(168, 85, 247, 0.08)',  // twilight violet
+];
+const CAMERA_ROTATION: CameraMode[] = ['wide', 'medium', 'zoom_in', 'pan_right', 'closeup', 'pan_left'];
+
+/**
+ * Generates a brand-new, script-unique Stickman visual identity (outfit, color, hairstyle/hat, scale)
+ * for EVERY character whenever a new script is parsed — never reusing the old script's stickmen!
+ */
+function stylizeFreshStickmanCast(
+  characters: CharacterProfile[],
+  scriptSeed: number,
+): CharacterProfile[] {
+  const usedColors = new Set<string>();
+  const pickUniqueColor = (idx: number, preferred?: string[]): string => {
+    const pool = preferred && preferred.length > 0 ? preferred : FRESH_CAST_COLORS;
+    for (let step = 0; step < pool.length; step++) {
+      const c = pool[(scriptSeed + idx * 3 + step) % pool.length];
+      if (!usedColors.has(c)) {
+        usedColors.add(c);
+        return c;
+      }
+    }
+    const fallback = FRESH_CAST_COLORS[(scriptSeed + idx * 5) % FRESH_CAST_COLORS.length];
+    usedColors.add(fallback);
+    return fallback;
+  };
+
+  return characters.map((ch, idx) => {
+    const hash = Math.abs(scriptSeed + idx * 31 + ch.name.length * 17);
+    const existing = ch.appearance || {};
+    const isFemale =
+      /(frau|woman|mother|mutter|nữ|chị|bà|cô|bé gái|girl|she|wife|vợ|mẹ|女性|여성)/i.test(ch.name) ||
+      existing.hat === 'hair_long' ||
+      existing.hat === 'hijab';
+    const isChild = ch.id === 'u_student' || /(trẻ em|cậu bé|cô bé|bé|child|kid|kind|生徒|아이)/i.test(ch.name);
+
+    const scale = isChild
+      ? 0.78
+      : existing.scale ?? Number((0.92 + ((hash % 15) / 100)).toFixed(2));
+
+    // Role-authentic uniforms still get fresh shades & proportions per script
+    if (ch.role === 'police' || ch.role === 'swat') {
+      const col = pickUniqueColor(idx, ['#2563eb', '#1d4ed8', '#3b82f6', '#0284c7']);
+      return {
+        ...ch,
+        accentColor: col,
+        appearance: {
+          ...existing,
+          hat: ch.role === 'swat' ? 'tactical_helmet' : 'police_cap',
+          outfit: ch.role === 'swat' ? 'swat_armor' : 'police_uniform',
+          outfitColor: col,
+          scale,
+        },
+      };
+    }
+
+    if (
+      ch.id.startsWith('u_') &&
+      ch.id !== 'u_homeowner' &&
+      ch.id !== 'u_courier' &&
+      existing.outfit
+    ) {
+      const col = pickUniqueColor(idx);
+      return {
+        ...ch,
+        accentColor: col,
+        appearance: {
+          ...existing,
+          outfitColor: existing.outfit === 'lab_coat' || existing.outfit === 'apron' ? existing.outfitColor : col,
+          scale,
+        },
+      };
+    }
+
+    const col = pickUniqueColor(idx);
+    const hatPool = isFemale ? FEMALE_HATS : MALE_HATS;
+    const pickedHat: CharacterHat =
+      ch.hasMask
+        ? 'mask'
+        : existing.hat && existing.hat !== 'none'
+          ? existing.hat
+          : hatPool[hash % hatPool.length];
+    const pickedOutfit: CharacterOutfit =
+      ch.role === 'official' || ch.role === 'reporter'
+        ? 'suit'
+        : ch.role === 'detective'
+          ? 'trench_coat'
+          : ch.role === 'ranger' || ch.role === 'rescue'
+            ? 'vest'
+            : CIVILIAN_OUTFITS[hash % CIVILIAN_OUTFITS.length];
+
+    return {
+      ...ch,
+      accentColor: col,
+      appearance: {
+        ...existing,
+        hat: pickedHat,
+        outfit: pickedOutfit,
+        outfitColor: col,
+        scale,
+      },
+    };
+  });
+}
+
+/**
+ * Guarantees EVERY single scene in a video is visually distinct from its neighbors:
+ * - Distinct visualVariant (0..5) + distinct subtle atmospheric lightingTint
+ * - Zero consecutive identical camera modes
+ * - Automatic reverse-shot / blocking shift when two consecutive scenes have identical actor layout
+ */
+function enforcePerSceneDiversity(scenes: StoryScene[], scriptSeed: number): StoryScene[] {
+  let prevVariant = -1;
+  let prevCamera: CameraMode | null = null;
+  let prevBlockingSig = '';
+
+  return scenes.map((sc, idx) => {
+    const next: StoryScene = {
+      ...sc,
+      actors: sc.actors.map((a) => ({ ...a })),
+    };
+
+    // 1. Unique visualVariant (0..5) never matching previous scene
+    let variant = (scriptSeed + idx * 2 + (idx % 3)) % 6;
+    if (variant === prevVariant) variant = (variant + 1) % 6;
+    next.visualVariant = variant;
+    next.lightingTint = SCENE_LIGHTING_TINTS[variant % SCENE_LIGHTING_TINTS.length];
+    prevVariant = variant;
+
+    // 2. Prevent consecutive identical camera framing
+    if (prevCamera && next.camera === prevCamera) {
+      const altIdx = (CAMERA_ROTATION.indexOf(prevCamera) + 1 + (idx % 2)) % CAMERA_ROTATION.length;
+      next.camera = CAMERA_ROTATION[altIdx];
+    }
+    prevCamera = next.camera;
+
+    // 3. Prevent identical actor blocking on consecutive scenes (180-degree reverse cut or pacing shift)
+    const sig = next.actors
+      .map((a) => `${a.characterId}:${a.endPose}:${Math.round(a.endX * 5)}`)
+      .join('|');
+
+    if (sig && sig === prevBlockingSig && next.actors.length > 0 && next.setting !== 'courtroom') {
+      const mirror = idx % 2 === 1;
+      next.actors = next.actors.map((a, ai) => {
+        if (mirror) {
+          const sx = clamp(1 - a.startX, 0.12, 0.88);
+          const ex = clamp(1 - a.endX, 0.12, 0.88);
+          return {
+            ...a,
+            startX: Number(sx.toFixed(2)),
+            endX: Number(ex.toFixed(2)),
+            facing: a.facing === 'right' ? 'left' : 'right',
+          };
+        }
+        const shift = ai % 2 === 0 ? 0.08 : -0.08;
+        return {
+          ...a,
+          startX: Number(clamp(a.startX + shift, 0.12, 0.88).toFixed(2)),
+          endX: Number(clamp(a.endX - shift * 0.5, 0.12, 0.88).toFixed(2)),
+        };
+      });
+    }
+
+    prevBlockingSig = next.actors
+      .map((a) => `${a.characterId}:${a.endPose}:${Math.round(a.endX * 5)}`)
+      .join('|');
+
+    return next;
+  });
+}
+
 export function parseScriptLocally(rawScript: string): CrimeCaseProject {
   const cleaned = rawScript.trim();
+  const scriptSeed = Math.floor((Date.now() % 100000) + Math.random() * 100000);
   const lang = detectLanguage(cleaned);
   const L = LOCALIZED_NAMES[lang];
   const chunks = splitScriptIntoChunks(cleaned);
@@ -2290,15 +2477,18 @@ export function parseScriptLocally(rawScript: string): CrimeCaseProject {
     };
   });
 
+  const freshCharacters = stylizeFreshStickmanCast(characters, scriptSeed);
+  const diverseScenes = enforcePerSceneDiversity(scenes, scriptSeed);
+
   return {
     id: uid('case'),
     caseNumber: `CASE #2026-${Math.floor(1000 + Math.random() * 8999)}`,
-    caseTitle: scenes[0]?.title || L.defaultTitle,
-    summary: `${scenes.length} scenes • ${characters.length} characters (${lang.toUpperCase()})`,
+    caseTitle: diverseScenes[0]?.title || L.defaultTitle,
+    summary: `${diverseScenes.length} scenes • ${freshCharacters.length} characters (${lang.toUpperCase()})`,
     language: lang,
     rawScript: cleaned,
-    characters,
-    scenes,
+    characters: freshCharacters,
+    scenes: diverseScenes,
   };
 }
 
@@ -2568,9 +2758,14 @@ export async function analyzeScript(
     baseProject.characters = baseProject.characters.filter((c) => usedCharIds.has(c.id));
   }
 
+  // Always apply fresh per-script stickman styling & per-scene diversity after AI merge too!
+  const postSeed = Math.floor((Date.now() % 100000) + Math.random() * 100000);
+  baseProject.characters = stylizeFreshStickmanCast(baseProject.characters, postSeed);
+  baseProject.scenes = enforcePerSceneDiversity(baseProject.scenes, postSeed);
+
   return {
     project: baseProject,
     source: useGemini ? 'gemini' : 'openai',
-    note: `Đã phân tích siêu tiết kiệm token: đủ ${baseProject.scenes.length} cảnh bằng ${useGemini ? settings.geminiModel : settings.openaiModel}!`,
+    note: `Đã phân tích mới hoàn toàn: đủ ${baseProject.scenes.length} cảnh độc nhất bằng ${useGemini ? settings.geminiModel : settings.openaiModel}!`,
   };
 }

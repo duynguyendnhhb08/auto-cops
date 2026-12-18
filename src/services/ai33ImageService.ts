@@ -10,8 +10,23 @@ import type {
 const AI33_API_BASE = 'https://api.ai33.pro';
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-// In-memory cache so regenerating identical prompts/locations costs 0 tokens/credits
+// In-memory cache cleared automatically on every new script / reset
 const imageResultCache = new Map<string, string>();
+
+export function clearImageResultCache() {
+  imageResultCache.clear();
+}
+
+const SCENE_SHOT_ANGLES = [
+  'wide establishing documentary shot showing full environment depth',
+  'dynamic medium two-shot focusing on character interaction and gestures',
+  'dramatic low-angle close-up emphasizing tension and facial expression',
+  'over-the-shoulder perspective framing the subject and background action',
+  'high-angle surveillance documentary composition with strong shadows',
+  'side-tracking motion shot capturing energetic movement across the frame',
+  'diagonal foreground-to-background depth composition with dramatic lighting',
+  'tight cinematic reaction framing with high contrast rim lighting',
+];
 
 export function getSceneLocationKey(scene: StoryScene): string {
   return `${scene.setting}|${scene.timeOfDay}|${scene.locationLabel.trim().toLowerCase().slice(0, 32)}`;
@@ -57,6 +72,7 @@ function wrapCorsSafeImageUrl(url: string): string {
 export function buildStickmanImagePrompt(
   scene: StoryScene,
   mode: VisualRenderMode,
+  sceneIndex = 0,
 ): string {
   const timeWord =
     scene.timeOfDay === 'day'
@@ -74,6 +90,8 @@ export function buildStickmanImagePrompt(
         ? ', atmospheric light mist'
         : '';
 
+  const shotIdx = ((scene.visualVariant ?? sceneIndex) + sceneIndex) % SCENE_SHOT_ANGLES.length;
+  const shotAngle = SCENE_SHOT_ANGLES[shotIdx];
   const settingReadable = scene.setting.replace(/_/g, ' ');
   const actorSummary =
     scene.actors.length > 0
@@ -95,13 +113,14 @@ export function buildStickmanImagePrompt(
     return [
       'Clean 2D flat vector stickman documentary illustration, dark slate and crisp line-art comic style like YouTube True Crime / Cops stickman reconstruction videos.',
       'All people MUST be drawn as expressive minimalist white/light-gray 2D stickman figures wearing simple recognizable colored clothing/accessories matching their roles.',
+      `Unique Scene #${sceneIndex + 1} Camera Composition: ${shotAngle}.`,
       `Exact architectural setting: ${settingReadable} — ${scene.locationLabel} (${timeWord}${weatherWord}).`,
       actorSummary,
       vehicleSummary,
       creatureSummary,
       cctvNote,
       `Exact script event happening in this frame: ${scene.title}. ${scene.narration}`,
-      'Cinematic 2D side-view framing, clean flat shading, high contrast, NO text, NO captions, NO speech bubbles, NO watermarks.',
+      'Distinct composition from any previous scene, clean flat shading, high contrast, NO text, NO captions, NO speech bubbles, NO watermarks.',
     ]
       .filter(Boolean)
       .join(' ');
@@ -110,10 +129,11 @@ export function buildStickmanImagePrompt(
   // ai_backdrop_hybrid: clean background with empty floor so our live animated 2D stickmen walk on top!
   return [
     'Clean 2D flat vector documentary background illustration for a YouTube stickman animation video.',
+    `Unique Scene #${sceneIndex + 1} Camera Framing: ${shotAngle}.`,
     `Exact architectural location: ${settingReadable} — ${scene.locationLabel} (${timeWord}${weatherWord}).`,
-    `Story atmosphere context: ${scene.title}.`,
-    '2D side-view perspective with clear flat ground/floor across the lower third so animated 2D characters can stand on it.',
-    'Dark moody slate palette, crisp architectural vector shapes, absolutely NO people, NO characters, NO stickmen, NO text, NO letters, NO watermarks.',
+    `Specific scene moment: ${scene.title} — ${scene.narration.slice(0, 140)}`,
+    '2D perspective with clear flat ground/floor across the lower third so animated 2D characters can stand on it.',
+    'Distinct camera angle and architectural layout from previous scenes, dark moody slate palette, crisp vector shapes, absolutely NO people, NO characters, NO stickmen, NO text, NO letters, NO watermarks.',
   ].join(' ');
 }
 
@@ -623,9 +643,10 @@ export async function runMuseParallelBatch(params: {
 
       const task = tasks[myIdx];
       const prompt = (
-        task.customPrompt?.trim() || buildStickmanImagePrompt(task.scene, mode)
+        task.customPrompt?.trim() ||
+        buildStickmanImagePrompt(task.scene, mode, (task.sceneNumbers[0] || 1) - 1)
       ).slice(0, 4800);
-      const cacheKey = `muse|${aspectRatio}|${mode}|${prompt}`;
+      const cacheKey = `muse|${task.taskKey}|${aspectRatio}|${mode}|${prompt}`;
       const cached = imageResultCache.get(cacheKey);
       if (cached) {
         cacheHits++;
@@ -702,6 +723,7 @@ export async function runMuseParallelBatch(params: {
 
 export async function generateSceneImageUniversal(params: {
   scene: StoryScene;
+  sceneIndex?: number;
   provider: ImageProvider;
   geminiApiKey: string;
   geminiImageModel: string;
@@ -717,7 +739,8 @@ export async function generateSceneImageUniversal(params: {
   signal?: AbortSignal;
 }): Promise<{ imageUrl: string; prompt: string; fromCache?: boolean }> {
   const prompt = (
-    params.customPrompt?.trim() || buildStickmanImagePrompt(params.scene, params.mode)
+    params.customPrompt?.trim() ||
+    buildStickmanImagePrompt(params.scene, params.mode, params.sceneIndex ?? 0)
   ).slice(0, 4800);
   const modelKey =
     params.provider === 'gemini'
@@ -727,7 +750,7 @@ export async function generateSceneImageUniversal(params: {
           ? `${params.museAccount.authMode}:${params.museAccount.loginUrl}:${params.museAccount.model || ''}`
           : `${params.museBaseUrl || ''}:${params.museModel || ''}`
         : 'ai33-v3';
-  const cacheKey = `${params.provider}|${modelKey}|${params.aspectRatio}|${params.mode}|${prompt}`;
+  const cacheKey = `${params.scene.id}|${params.provider}|${modelKey}|${params.aspectRatio}|${params.mode}|${prompt}`;
   const cached = imageResultCache.get(cacheKey);
   if (cached) {
     return { imageUrl: cached, prompt, fromCache: true };

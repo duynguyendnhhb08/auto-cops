@@ -13,11 +13,11 @@ import { SceneInspector } from './components/SceneInspector';
 import { ScriptAndCastPanel } from './components/ScriptAndCastPanel';
 import { VoiceSettingsModal } from './components/VoiceSettingsModal';
 import { audioEngine, stopNarration } from './engine/audioEngine';
-import { preloadSceneImage } from './engine/backgrounds';
+import { clearCustomBgCache, preloadSceneImage } from './engine/backgrounds';
 import {
+  clearImageResultCache,
   generateSceneImageUniversal,
   getReadyMuseAccounts,
-  getSceneLocationKey,
   type ParallelMuseTaskItem,
   runMuseParallelBatch,
 } from './services/ai33ImageService';
@@ -428,45 +428,14 @@ export default function App() {
       const updatedScenes: StoryScene[] = project.scenes.map((s) => ({ ...s }));
       const label = prov === 'gemini' ? 'Gemini' : prov === 'muse' ? 'Muse AI' : 'AI33';
 
-      // Multi-threaded parallel pool for Muse AI across all enabled accounts!
+      // Multi-threaded parallel pool for Muse AI — generate a UNIQUE image for EVERY single scene (zero scene reuse!)
       if (prov === 'muse') {
-        const tasks: ParallelMuseTaskItem[] = [];
-        const locGroupMap = new Map<string, number[]>();
-        let reusedCount = 0;
-
-        updatedScenes.forEach((sc, idx) => {
-          if (sc.customBgDataUrl && sc.aiVisualMode === mode) {
-            reusedCount++;
-            return;
-          }
-          if (mode === 'ai_backdrop_hybrid') {
-            const locKey = getSceneLocationKey(sc);
-            if (!locGroupMap.has(locKey)) {
-              locGroupMap.set(locKey, [idx]);
-            } else {
-              locGroupMap.get(locKey)!.push(idx);
-              reusedCount++;
-            }
-          } else {
-            tasks.push({
-              taskKey: `scene_${idx}`,
-              scene: sc,
-              sceneNumbers: [idx + 1],
-              customPrompt: sc.aiImagePrompt,
-            });
-          }
-        });
-
-        if (mode === 'ai_backdrop_hybrid') {
-          for (const [locKey, idxs] of locGroupMap.entries()) {
-            tasks.push({
-              taskKey: `loc_${locKey}`,
-              scene: updatedScenes[idxs[0]],
-              sceneNumbers: idxs.map((i) => i + 1),
-              customPrompt: updatedScenes[idxs[0]].aiImagePrompt,
-            });
-          }
-        }
+        const tasks: ParallelMuseTaskItem[] = updatedScenes.map((sc, idx) => ({
+          taskKey: `scene_${idx}`,
+          scene: sc,
+          sceneNumbers: [idx + 1],
+          customPrompt: sc.aiImagePrompt,
+        }));
 
         const threadCount = Math.min(
           aiSettings.museConcurrency || readyMuseAccounts.length,
@@ -500,14 +469,6 @@ export default function App() {
                   updatedScenes[idx].aiVisualMode = mode;
                   updatedScenes[idx].aiImagePrompt = done.prompt;
                 }
-              } else if (done.taskKey.startsWith('loc_')) {
-                const locKey = done.taskKey.replace('loc_', '');
-                const idxs = locGroupMap.get(locKey) || [];
-                for (const idx of idxs) {
-                  updatedScenes[idx].customBgDataUrl = done.imageUrl;
-                  updatedScenes[idx].aiVisualMode = mode;
-                  updatedScenes[idx].aiImagePrompt = done.prompt;
-                }
               }
               setProject((prev) =>
                 prev.id === project.id ? { ...prev, scenes: [...updatedScenes] } : prev,
@@ -518,12 +479,12 @@ export default function App() {
 
         if (batchRes.errors.length > 0) {
           showToast(
-            `Muse AI xong ${batchRes.results.size}/${tasks.length} nhóm (${batchRes.errors.length} lỗi: ${batchRes.errors[0]})`,
+            `Muse AI xong ${batchRes.results.size}/${tasks.length} cảnh (${batchRes.errors.length} lỗi: ${batchRes.errors[0]})`,
             'error',
           );
         } else {
           showToast(
-            `Hoàn tất vẽ ${updatedScenes.length} cảnh bằng Muse AI (${readyMuseAccounts.length} tài khoản song song • ${batchRes.apiCalls} lượt vẽ, tiết kiệm ${reusedCount + batchRes.cacheHits} lượt)!`,
+            `Hoàn tất vẽ riêng biệt ${updatedScenes.length}/${updatedScenes.length} cảnh bằng Muse AI (${readyMuseAccounts.length} tài khoản song song — mỗi cảnh 1 ảnh độc nhất)!`,
           );
         }
         setSelectedSceneIndex(0);
@@ -531,34 +492,15 @@ export default function App() {
         return;
       }
 
-      // Gemini / AI33 Image generation with smart location deduplication
-      const locationImageMap = new Map<string, { imageUrl: string; prompt: string }>();
+      // Gemini / AI33 Image generation — generate a UNIQUE image for EVERY single scene (zero reuse!)
       let apiCalls = 0;
-      let reusedCount = 0;
 
       for (let i = 0; i < updatedScenes.length; i++) {
         const sc = updatedScenes[i];
-        if (sc.customBgDataUrl && sc.aiVisualMode === mode) {
-          reusedCount++;
-          continue;
-        }
-
-        const locKey = getSceneLocationKey(sc);
-        if (mode === 'ai_backdrop_hybrid' && locationImageMap.has(locKey)) {
-          const shared = locationImageMap.get(locKey)!;
-          sc.customBgDataUrl = shared.imageUrl;
-          sc.aiVisualMode = mode;
-          sc.aiImagePrompt = shared.prompt;
-          reusedCount++;
-          setProject((prev) =>
-            prev.id === project.id ? { ...prev, scenes: [...updatedScenes] } : prev,
-          );
-          continue;
-        }
-
-        setImageGenStatus(`${label} ${i + 1}/${updatedScenes.length}...`);
+        setImageGenStatus(`${label} cảnh ${i + 1}/${updatedScenes.length}...`);
         const res = await generateSceneImageUniversal({
           scene: sc,
+          sceneIndex: i,
           provider: prov,
           geminiApiKey: aiSettings.geminiApiKey,
           geminiImageModel: aiSettings.geminiImageModel,
@@ -571,12 +513,7 @@ export default function App() {
         sc.customBgDataUrl = res.imageUrl;
         sc.aiVisualMode = mode;
         sc.aiImagePrompt = res.prompt;
-        if (!res.fromCache) apiCalls++;
-        else reusedCount++;
-
-        if (mode === 'ai_backdrop_hybrid') {
-          locationImageMap.set(locKey, { imageUrl: res.imageUrl, prompt: res.prompt });
-        }
+        apiCalls++;
 
         setProject((prev) =>
           prev.id === project.id ? { ...prev, scenes: [...updatedScenes] } : prev,
@@ -584,7 +521,7 @@ export default function App() {
       }
 
       showToast(
-        `Hoàn tất vẽ ${updatedScenes.length} cảnh bằng ${label} (chỉ gọi API ${apiCalls} lần, tiết kiệm ${reusedCount} lượt trùng bối cảnh)!`,
+        `Hoàn tất vẽ mới riêng biệt ${apiCalls}/${updatedScenes.length} cảnh bằng ${label} (không trùng lặp giữa các cảnh)!`,
       );
       setSelectedSceneIndex(0);
       setSceneTime(0);
@@ -603,27 +540,37 @@ export default function App() {
     }, 4500);
   };
 
-  const handleResetProject = () => {
+  const flushOldProjectAssets = () => {
     setIsPlaying(false);
     stopNarration();
-    audioEngine.stopVoice();
+    audioEngine.clearVoiceBufferCache();
     audioEngine.stopAmbientDrone();
+    clearImageResultCache();
+    clearCustomBgCache();
+  };
+
+  const handleResetProject = () => {
+    flushOldProjectAssets();
     setExportModalOpen(false);
     setProject(createEmptyProject());
     setSelectedSceneIndex(0);
     setSceneTime(0);
-    showToast('Đã Reset sạch dự án! Bạn có thể dán kịch bản mới ngay (API & tài khoản AI vẫn được giữ nguyên).');
+    showToast('Đã Reset sạch dự án & xóa toàn bộ cache cũ! Sẵn sàng tạo kịch bản mới hoàn toàn.');
   };
 
   const handleAnalyzeScript = async () => {
-    setIsPlaying(false);
+    // Always flush old script's image cache, background cache & audio buffers so 0% old assets carry over!
+    flushOldProjectAssets();
     setAnalyzing(true);
     try {
       const { project: generated, note } = await analyzeScript(project.rawScript, aiSettings);
       setProject(generated);
       setSelectedSceneIndex(0);
       setSceneTime(0);
-      showToast(note || `Đã tạo ${generated.scenes.length} phân cảnh mô phỏng!`);
+      showToast(
+        note ||
+          `Đã đọc mới hoàn toàn & tạo ${generated.scenes.length} cảnh độc nhất với dàn Stickman mới!`,
+      );
       if (voiceSettings.mode === 'ai33' && voiceSettings.ai33ApiKey.trim()) {
         setAnalyzing(false);
         await handleGenerateAllVoices(generated);

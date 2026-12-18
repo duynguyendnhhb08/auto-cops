@@ -11,6 +11,10 @@ export const GROUND_Y = 555;
 
 const customBgCache = new Map<string, HTMLImageElement>();
 
+export function clearCustomBgCache() {
+  customBgCache.clear();
+}
+
 function getCustomBgImage(dataUrl: string): HTMLImageElement | null {
   let img = customBgCache.get(dataUrl);
   if (!img) {
