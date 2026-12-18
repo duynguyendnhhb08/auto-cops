@@ -1,5 +1,5 @@
 import { Film, Globe, Mic, Monitor, RefreshCw, ShieldAlert, Sliders, Smartphone, Sparkles } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AISettingsModal } from './components/AISettingsModal';
 import {
   AutoUpdateModal,
@@ -40,18 +40,102 @@ import type {
 
 const STORAGE_AI_KEY = 'stickman_crime_ai_settings_v1';
 const STORAGE_VOICE_KEY = 'stickman_crime_voice_settings_v1';
+const STORAGE_RENDER_KEY = 'stickman_crime_render_options_v1';
+
+const DEFAULT_MUSE_ACCOUNT = {
+  id: 'muse_acc_1',
+  label: 'Muse #1',
+  enabled: true,
+  authMode: 'browser_session' as const,
+  loginUrl: 'https://www.meta.ai',
+  sessionLoggedIn: false,
+  cookieCount: 0,
+  apiKey: '',
+  baseUrl: 'https://muse-ai.pro',
+  model: 'muse-image-2',
+};
+
+const DEFAULT_AI_SETTINGS: AISettings = {
+  provider: 'local',
+  geminiApiKey: '',
+  geminiModel: 'gemini-2.5-flash',
+  imageProvider: 'muse',
+  geminiImageModel: 'gemini-2.5-flash-image',
+  museAccounts: [DEFAULT_MUSE_ACCOUNT],
+  museConcurrency: 3,
+  museShowWorkerWindows: false,
+  museAccountEmail: '',
+  museApiKey: '',
+  museBaseUrl: 'https://muse-ai.pro',
+  museModel: 'muse-image-2',
+  openaiApiKey: '',
+  openaiBaseUrl: 'https://api.openai.com/v1',
+  openaiModel: 'gpt-4o-mini',
+};
+
+const DEFAULT_RENDER_OPTIONS: RenderOptions = {
+  aspectRatio: '16:9',
+  showHud: true,
+  showSubtitles: true,
+  showNameplates: true,
+  showSceneTitleCard: true,
+};
+
+function normalizeVoiceSettings(parsed?: Partial<VoiceSettings> | null): VoiceSettings {
+  if (!parsed) return { ...DEFAULT_VOICE_SETTINGS };
+  return {
+    ...DEFAULT_VOICE_SETTINGS,
+    ...parsed,
+    ai33ApiKey: parsed.ai33ApiKey || DEFAULT_VOICE_SETTINGS.ai33ApiKey,
+  };
+}
+
+function normalizeAiSettings(
+  parsed?: Partial<AISettings> | null,
+  recoveredPartitionIds?: string[],
+): AISettings {
+  const merged: AISettings = { ...DEFAULT_AI_SETTINGS, ...(parsed || {}) };
+  if (!Array.isArray(merged.museAccounts) || merged.museAccounts.length === 0) {
+    if (merged.museApiKey?.trim()) {
+      merged.museAccounts = [
+        {
+          ...DEFAULT_MUSE_ACCOUNT,
+          label: merged.museAccountEmail?.trim() || 'Muse #1 (API Key)',
+          authMode: 'api_key',
+          apiKey: merged.museApiKey,
+          baseUrl: merged.museBaseUrl || 'https://muse-ai.pro',
+          model: merged.museModel || 'muse-image-2',
+        },
+      ];
+    } else {
+      merged.museAccounts = [{ ...DEFAULT_MUSE_ACCOUNT }];
+    }
+  }
+
+  // Recover any previously logged-in Electron Muse partitions found on disk
+  if (Array.isArray(recoveredPartitionIds) && recoveredPartitionIds.length > 0) {
+    const existingIds = new Set(merged.museAccounts.map((a) => a.id));
+    for (const partId of recoveredPartitionIds) {
+      if (!existingIds.has(partId)) {
+        merged.museAccounts.push({
+          ...DEFAULT_MUSE_ACCOUNT,
+          id: partId,
+          label: `Muse #${merged.museAccounts.length + 1} (Đã lưu)`,
+          enabled: true,
+          authMode: 'browser_session',
+        });
+        existingIds.add(partId);
+      }
+    }
+  }
+
+  return merged;
+}
 
 function loadVoiceSettings(): VoiceSettings {
   try {
     const raw = localStorage.getItem(STORAGE_VOICE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        ...DEFAULT_VOICE_SETTINGS,
-        ...parsed,
-        ai33ApiKey: parsed.ai33ApiKey || DEFAULT_VOICE_SETTINGS.ai33ApiKey,
-      };
-    }
+    if (raw) return normalizeVoiceSettings(JSON.parse(raw));
   } catch {
     // ignore
   }
@@ -59,62 +143,23 @@ function loadVoiceSettings(): VoiceSettings {
 }
 
 function loadAiSettings(): AISettings {
-  const defaultAccount = {
-    id: 'muse_acc_1',
-    label: 'Muse #1',
-    enabled: true,
-    authMode: 'browser_session' as const,
-    loginUrl: 'https://www.meta.ai',
-    sessionLoggedIn: false,
-    cookieCount: 0,
-    apiKey: '',
-    baseUrl: 'https://muse-ai.pro',
-    model: 'muse-image-2',
-  };
-  const defaults: AISettings = {
-    provider: 'local',
-    geminiApiKey: '',
-    geminiModel: 'gemini-2.5-flash',
-    imageProvider: 'muse',
-    geminiImageModel: 'gemini-2.5-flash-image',
-    museAccounts: [defaultAccount],
-    museConcurrency: 3,
-    museShowWorkerWindows: false,
-    museAccountEmail: '',
-    museApiKey: '',
-    museBaseUrl: 'https://muse-ai.pro',
-    museModel: 'muse-image-2',
-    openaiApiKey: '',
-    openaiBaseUrl: 'https://api.openai.com/v1',
-    openaiModel: 'gpt-4o-mini',
-  };
   try {
     const raw = localStorage.getItem(STORAGE_AI_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      const merged: AISettings = { ...defaults, ...parsed };
-      if (!Array.isArray(merged.museAccounts) || merged.museAccounts.length === 0) {
-        if (merged.museApiKey?.trim()) {
-          merged.museAccounts = [
-            {
-              ...defaultAccount,
-              label: merged.museAccountEmail?.trim() || 'Muse #1 (API Key)',
-              authMode: 'api_key',
-              apiKey: merged.museApiKey,
-              baseUrl: merged.museBaseUrl || 'https://muse-ai.pro',
-              model: merged.museModel || 'muse-image-2',
-            },
-          ];
-        } else {
-          merged.museAccounts = [defaultAccount];
-        }
-      }
-      return merged;
-    }
+    if (raw) return normalizeAiSettings(JSON.parse(raw));
   } catch {
     // ignore
   }
-  return defaults;
+  return normalizeAiSettings(null);
+}
+
+function loadRenderOptions(): RenderOptions {
+  try {
+    const raw = localStorage.getItem(STORAGE_RENDER_KEY);
+    if (raw) return { ...DEFAULT_RENDER_OPTIONS, ...JSON.parse(raw) };
+  } catch {
+    // ignore
+  }
+  return { ...DEFAULT_RENDER_OPTIONS };
 }
 
 function createEmptyProject(): CrimeCaseProject {
@@ -153,34 +198,57 @@ export default function App() {
 
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [sfxMuted, setSfxMuted] = useState(false);
-  const [renderOptions, setRenderOptions] = useState<RenderOptions>({
-    aspectRatio: '16:9',
-    showHud: true,
-    showSubtitles: true,
-    showNameplates: true,
-    showSceneTitleCard: true,
-  });
+  const [renderOptions, setRenderOptions] = useState<RenderOptions>(loadRenderOptions);
+  const settingsHydratedRef = useRef(!Boolean(typeof window !== 'undefined' && window.desktopApp?.loadSettings));
 
+  // Persist AI settings, Voice API key & Render options to BOTH localStorage AND permanent Electron AppData JSON
   useEffect(() => {
+    if (!settingsHydratedRef.current) return;
     try {
       localStorage.setItem(STORAGE_AI_KEY, JSON.stringify(aiSettings));
-    } catch {
-      // ignore
-    }
-  }, [aiSettings]);
-
-  useEffect(() => {
-    try {
       localStorage.setItem(STORAGE_VOICE_KEY, JSON.stringify(voiceSettings));
+      localStorage.setItem(STORAGE_RENDER_KEY, JSON.stringify(renderOptions));
     } catch {
       // ignore
     }
-  }, [voiceSettings]);
+    if (window.desktopApp?.saveSettings) {
+      window.desktopApp
+        .saveSettings({ aiSettings, voiceSettings, renderOptions })
+        .catch(() => {});
+    }
+  }, [aiSettings, voiceSettings, renderOptions]);
 
-  // Listen to Electron auto-updater events & multi-account Muse login status
+  // Hydrate permanent disk settings (%APPDATA%/Stickman Crime Studio/user-settings.json),
+  // auto-updater events & multi-account Muse login status on launch
   useEffect(() => {
     let cleanupUpdate: (() => void) | undefined;
     let cleanupMuse: (() => void) | undefined;
+
+    const verifyMuseSessions = (accountsToCheck: AISettings['museAccounts']) => {
+      if (!window.desktopApp?.museCheckSession) return;
+      (accountsToCheck || [])
+        .filter((a) => a.authMode === 'browser_session')
+        .forEach((acc) => {
+          window.desktopApp
+            ?.museCheckSession?.({
+              accountId: acc.id,
+              loginUrl: acc.loginUrl || 'https://www.meta.ai',
+            })
+            .then((res) => {
+              if (!res) return;
+              setAiSettings((prev) => ({
+                ...prev,
+                museAccounts: (prev.museAccounts || []).map((a) =>
+                  a.id === res.accountId
+                    ? { ...a, sessionLoggedIn: res.loggedIn, cookieCount: res.cookieCount }
+                    : a,
+                ),
+              }));
+            })
+            .catch(() => {});
+        });
+    };
+
     if (window.desktopApp?.isElectron) {
       window.desktopApp.getVersion().then((v) => v && setAppVersion(v)).catch(() => {});
       cleanupUpdate = window.desktopApp.onUpdateStatus((payload) => {
@@ -201,32 +269,47 @@ export default function App() {
           }));
         });
       }
-      // Verify saved login sessions for all browser_session Muse accounts on startup
-      if (window.desktopApp.museCheckSession) {
-        const currentAccounts = aiSettings.museAccounts || [];
-        currentAccounts
-          .filter((a) => a.authMode === 'browser_session')
-          .forEach((acc) => {
+
+      if (window.desktopApp.loadSettings) {
+        window.desktopApp
+          .loadSettings()
+          .then((disk) => {
+            const hydratedAi = disk?.aiSettings
+              ? normalizeAiSettings(disk.aiSettings, disk.recoveredPartitionIds)
+              : normalizeAiSettings(aiSettings, disk?.recoveredPartitionIds);
+            const hydratedVoice = disk?.voiceSettings
+              ? normalizeVoiceSettings(disk.voiceSettings)
+              : voiceSettings;
+            const hydratedRender = disk?.renderOptions
+              ? { ...DEFAULT_RENDER_OPTIONS, ...disk.renderOptions }
+              : renderOptions;
+
+            setAiSettings(hydratedAi);
+            setVoiceSettings(hydratedVoice);
+            setRenderOptions(hydratedRender);
+            settingsHydratedRef.current = true;
+
+            // Ensure initial migrated settings are saved to disk immediately
             window.desktopApp
-              ?.museCheckSession?.({
-                accountId: acc.id,
-                loginUrl: acc.loginUrl || 'https://www.meta.ai',
-              })
-              .then((res) => {
-                if (!res) return;
-                setAiSettings((prev) => ({
-                  ...prev,
-                  museAccounts: (prev.museAccounts || []).map((a) =>
-                    a.id === res.accountId
-                      ? { ...a, sessionLoggedIn: res.loggedIn, cookieCount: res.cookieCount }
-                      : a,
-                  ),
-                }));
+              ?.saveSettings?.({
+                aiSettings: hydratedAi,
+                voiceSettings: hydratedVoice,
+                renderOptions: hydratedRender,
               })
               .catch(() => {});
+
+            verifyMuseSessions(hydratedAi.museAccounts);
+          })
+          .catch(() => {
+            settingsHydratedRef.current = true;
+            verifyMuseSessions(aiSettings.museAccounts);
           });
+      } else {
+        settingsHydratedRef.current = true;
+        verifyMuseSessions(aiSettings.museAccounts);
       }
     } else {
+      settingsHydratedRef.current = true;
       checkGithubReleaseFallback(FALLBACK_APP_VERSION)
         .then((res) => {
           if (res.state === 'available') setUpdateStatus(res);

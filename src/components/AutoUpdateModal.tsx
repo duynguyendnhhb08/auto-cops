@@ -11,7 +11,7 @@ import {
 import { useEffect, useState } from 'react';
 
 export const GITHUB_REPO = 'duynguyendnhhb08/auto-cops';
-export const FALLBACK_APP_VERSION = '1.1.1';
+export const FALLBACK_APP_VERSION = '1.1.2';
 
 export interface DesktopUpdatePayload {
   state: 'idle' | 'checking' | 'available' | 'up-to-date' | 'downloading' | 'downloaded' | 'error';
@@ -31,6 +31,15 @@ export interface MuseSessionStatusPayload {
   currentUrl?: string;
 }
 
+export interface PersistedDesktopSettings {
+  aiSettings?: any;
+  voiceSettings?: any;
+  renderOptions?: any;
+  recoveredPartitionIds?: string[];
+  settingsPath?: string;
+  updatedAt?: string;
+}
+
 declare global {
   interface Window {
     desktopApp?: {
@@ -41,6 +50,13 @@ declare global {
       quitAndInstall: () => Promise<void>;
       openExternal: (url: string) => Promise<void>;
       onUpdateStatus: (cb: (payload: DesktopUpdatePayload) => void) => () => void;
+      loadSettings?: () => Promise<PersistedDesktopSettings>;
+      saveSettings?: (payload: {
+        aiSettings?: any;
+        voiceSettings?: any;
+        renderOptions?: any;
+      }) => Promise<{ ok: boolean; path?: string; error?: string }>;
+      getSettingsPath?: () => Promise<string>;
       museOpenLogin?: (payload: {
         accountId: string;
         label: string;

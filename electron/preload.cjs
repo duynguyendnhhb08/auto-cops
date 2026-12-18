@@ -12,6 +12,10 @@ contextBridge.exposeInMainWorld('desktopApp', {
     ipcRenderer.on('updater:status', handler);
     return () => ipcRenderer.removeListener('updater:status', handler);
   },
+  // Permanent disk settings storage (%APPDATA%/Stickman Crime Studio/user-settings.json)
+  loadSettings: () => ipcRenderer.invoke('settings:load'),
+  saveSettings: (payload) => ipcRenderer.invoke('settings:save', payload),
+  getSettingsPath: () => ipcRenderer.invoke('settings:get-path'),
   // Multi-Account Muse AI direct browser login & parallel generation
   museOpenLogin: (payload) => ipcRenderer.invoke('muse:open-login', payload),
   museCheckSession: (payload) => ipcRenderer.invoke('muse:check-session', payload),

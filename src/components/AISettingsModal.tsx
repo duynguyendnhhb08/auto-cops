@@ -645,10 +645,16 @@ export function AISettingsModal({
           </div>
         </div>
 
-        <div className="flex justify-end border-t border-slate-800 px-5 py-3.5">
+        <div className="flex items-center justify-between border-t border-slate-800 px-5 py-3.5">
+          <div className="flex items-center gap-1.5 text-[11px] text-emerald-300">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              Tự động lưu vĩnh viễn trên thiết bị — không bị mất khi thoát app hoặc cập nhật.
+            </span>
+          </div>
           <button
             onClick={onClose}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500"
+            className="shrink-0 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500"
           >
             Lưu & Đóng
           </button>

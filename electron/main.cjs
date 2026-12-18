@@ -8,6 +8,79 @@ const museManager = require('./museManager.cjs');
 let mainWindow = null;
 let localServer = null;
 
+const FIXED_LOCAL_PORTS = [39421, 39422, 39423, 39424, 39425, 0];
+
+function getSettingsFilePath() {
+  return path.join(app.getPath('userData'), 'user-settings.json');
+}
+
+function getSettingsBackupPath() {
+  return path.join(app.getPath('userData'), 'user-settings.backup.json');
+}
+
+function discoverSavedMusePartitionIds() {
+  try {
+    const partDir = path.join(app.getPath('userData'), 'Partitions');
+    if (!fs.existsSync(partDir)) return [];
+    return fs
+      .readdirSync(partDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && d.name.startsWith('muse-'))
+      .map((d) => d.name.replace(/^muse-/, ''))
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function readSettingsFromDisk() {
+  const tryRead = (filePath) => {
+    try {
+      if (!fs.existsSync(filePath)) return null;
+      const raw = fs.readFileSync(filePath, 'utf8');
+      if (!raw.trim()) return null;
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  };
+  const data = tryRead(getSettingsFilePath()) || tryRead(getSettingsBackupPath()) || {};
+  return {
+    ...data,
+    recoveredPartitionIds: discoverSavedMusePartitionIds(),
+    settingsPath: getSettingsFilePath(),
+  };
+}
+
+function writeSettingsToDisk(payload) {
+  try {
+    const dir = app.getPath('userData');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const target = getSettingsFilePath();
+    const tmp = `${target}.tmp`;
+    const backup = getSettingsBackupPath();
+    const existing = readSettingsFromDisk();
+    const merged = {
+      aiSettings: payload?.aiSettings ?? existing.aiSettings,
+      voiceSettings: payload?.voiceSettings ?? existing.voiceSettings,
+      renderOptions: payload?.renderOptions ?? existing.renderOptions,
+      updatedAt: new Date().toISOString(),
+    };
+    const serialized = JSON.stringify(merged, null, 2);
+    fs.writeFileSync(tmp, serialized, 'utf8');
+    if (fs.existsSync(target)) {
+      try {
+        fs.copyFileSync(target, backup);
+      } catch {
+        // ignore backup error
+      }
+    }
+    fs.renameSync(tmp, target);
+    return { ok: true, path: target };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Không thể lưu cấu hình vào đĩa.' };
+  }
+}
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -108,11 +181,24 @@ function startLocalServer(distDir) {
       }
     });
 
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address();
-      resolve({ server, port: addr.port });
-    });
+    const tryListen = (idx) => {
+      const port = FIXED_LOCAL_PORTS[idx] ?? 0;
+      const onErr = (err) => {
+        if (err && err.code === 'EADDRINUSE' && idx < FIXED_LOCAL_PORTS.length - 1) {
+          server.removeListener('error', onErr);
+          tryListen(idx + 1);
+        } else {
+          reject(err);
+        }
+      };
+      server.once('error', onErr);
+      server.listen(port, '127.0.0.1', () => {
+        server.removeListener('error', onErr);
+        const addr = server.address();
+        resolve({ server, port: addr.port });
+      });
+    };
+    tryListen(0);
   });
 }
 
@@ -207,6 +293,10 @@ async function createWindow() {
 }
 
 ipcMain.handle('app:get-version', () => app.getVersion());
+
+ipcMain.handle('settings:load', () => readSettingsFromDisk());
+ipcMain.handle('settings:save', (_, payload) => writeSettingsToDisk(payload));
+ipcMain.handle('settings:get-path', () => getSettingsFilePath());
 
 ipcMain.handle('updater:check', async () => {
   if (!app.isPackaged) {

@@ -364,10 +364,14 @@ export function VoiceSettingsModal({ open, settings, language, onChange, onClose
           )}
         </div>
 
-        <div className="flex justify-end border-t border-slate-800 px-5 py-3.5">
+        <div className="flex items-center justify-between border-t border-slate-800 px-5 py-3.5">
+          <div className="flex items-center gap-1.5 text-[11px] text-emerald-300">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            <span>API Key & giọng đọc tự động lưu vĩnh viễn trên máy, không mất khi cập nhật.</span>
+          </div>
           <button
             onClick={onClose}
-            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500"
+            className="shrink-0 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500"
           >
             Lưu & Đóng
           </button>
