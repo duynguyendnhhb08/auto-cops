@@ -292,6 +292,20 @@ export interface CrimeCaseProject {
 
 export type AIProvider = 'local' | 'gemini' | 'openai';
 export type ImageProvider = 'gemini' | 'muse' | 'ai33';
+export type MuseAuthMode = 'browser_session' | 'api_key';
+
+export interface MuseAccount {
+  id: string;
+  label: string;
+  enabled: boolean;
+  authMode: MuseAuthMode;
+  loginUrl: string;
+  sessionLoggedIn?: boolean;
+  cookieCount?: number;
+  apiKey?: string;
+  baseUrl?: string;
+  model?: string;
+}
 
 export interface AISettings {
   provider: AIProvider;
@@ -299,6 +313,10 @@ export interface AISettings {
   geminiModel: string;
   imageProvider: ImageProvider;
   geminiImageModel: string;
+  museAccounts: MuseAccount[];
+  museConcurrency: number;
+  museShowWorkerWindows: boolean;
+  // Legacy single-account fields kept for backward compatibility
   museAccountEmail: string;
   museApiKey: string;
   museBaseUrl: string;
@@ -314,6 +332,7 @@ export type Ai33Provider = 'vbee' | 'elevenlabs' | 'minimax' | 'edge';
 export interface VoiceSettings {
   mode: VoiceEngineMode;
   ai33ApiKey: string;
+  ai33BaseUrl?: string;
   ai33Provider: Ai33Provider;
   ai33VoiceId: string;
   ai33VoiceName: string;

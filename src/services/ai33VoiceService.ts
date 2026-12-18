@@ -4,7 +4,20 @@ import type {
   VoiceSettings,
 } from '../types/storyboard';
 
-const AI33_API_BASE = 'https://api.ai33.pro';
+export const DEFAULT_AI33_BASE_URL = 'https://api.ai33.pro';
+
+export function resolveAi33BaseUrl(raw?: string): string {
+  const cleaned = (raw || '').trim().replace(/\/+$/, '');
+  if (!cleaned) return DEFAULT_AI33_BASE_URL;
+  // Users often type ai33.pro or 33ai.pro — map cleanly to the official API endpoint
+  if (/^https?:\/\/(www\.)?(ai33|33ai)\.pro$/i.test(cleaned)) {
+    return DEFAULT_AI33_BASE_URL;
+  }
+  if (/^(www\.)?(ai33|33ai)\.pro$/i.test(cleaned)) {
+    return DEFAULT_AI33_BASE_URL;
+  }
+  return /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+}
 
 export const DEFAULT_AI33_API_KEY =
   (import.meta as any).env?.VITE_AI33_API_KEY || '';
@@ -12,6 +25,7 @@ export const DEFAULT_AI33_API_KEY =
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   mode: 'ai33',
   ai33ApiKey: DEFAULT_AI33_API_KEY,
+  ai33BaseUrl: DEFAULT_AI33_BASE_URL,
   ai33Provider: 'vbee',
   ai33VoiceId: 'vbee_hn_male_phuthang_stor_24k-stl',
   ai33VoiceName: 'Anh Khôi nâng cao (Kể chuyện VI)',
@@ -139,8 +153,9 @@ export const PRESET_VOICES: Record<Ai33Provider, Ai33VoiceItem[]> = {
   ],
 };
 
-export async function fetchAi33Credits(apiKey: string): Promise<number> {
-  const res = await fetch(`${AI33_API_BASE}/v1/credits`, {
+export async function fetchAi33Credits(apiKey: string, baseUrl?: string): Promise<number> {
+  const apiBase = resolveAi33BaseUrl(baseUrl);
+  const res = await fetch(`${apiBase}/v1/credits`, {
     headers: { 'xi-api-key': apiKey.trim() },
   });
   if (!res.ok) {
@@ -156,10 +171,12 @@ export async function fetchAi33Credits(apiKey: string): Promise<number> {
 export async function fetchAi33Voices(
   apiKey: string,
   provider: Ai33Provider,
+  baseUrl?: string,
 ): Promise<Ai33VoiceItem[]> {
   try {
+    const apiBase = resolveAi33BaseUrl(baseUrl);
     const res = await fetch(
-      `${AI33_API_BASE}/v3/voices?provider=${encodeURIComponent(provider)}&limit=30`,
+      `${apiBase}/v3/voices?provider=${encodeURIComponent(provider)}&limit=30`,
       {
         headers: { 'xi-api-key': apiKey.trim() },
       },
@@ -240,7 +257,8 @@ export async function generateAi33Voice(
     payload.model_id = modelId;
   }
 
-  const createRes = await fetch(`${AI33_API_BASE}/v3/text-to-speech`, {
+  const apiBase = resolveAi33BaseUrl(settings.ai33BaseUrl);
+  const createRes = await fetch(`${apiBase}/v3/text-to-speech`, {
     method: 'POST',
     headers: {
       'xi-api-key': key,
@@ -268,7 +286,7 @@ export async function generateAi33Voice(
     }
     await new Promise((r) => setTimeout(r, attempt < 4 ? 900 : 1300));
 
-    const pollRes = await fetch(`${AI33_API_BASE}/v1/task/${encodeURIComponent(taskId)}`, {
+    const pollRes = await fetch(`${apiBase}/v1/task/${encodeURIComponent(taskId)}`, {
       headers: { 'xi-api-key': key },
       signal,
     });

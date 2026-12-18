@@ -11,7 +11,7 @@ import {
 import { useEffect, useState } from 'react';
 
 export const GITHUB_REPO = 'duynguyendnhhb08/auto-cops';
-export const FALLBACK_APP_VERSION = '1.0.0';
+export const FALLBACK_APP_VERSION = '1.1.0';
 
 export interface DesktopUpdatePayload {
   state: 'idle' | 'checking' | 'available' | 'up-to-date' | 'downloading' | 'downloaded' | 'error';
@@ -20,6 +20,15 @@ export interface DesktopUpdatePayload {
   releaseNotes?: string;
   downloadUrl?: string;
   message?: string;
+}
+
+export interface MuseSessionStatusPayload {
+  accountId: string;
+  loggedIn: boolean;
+  cookieCount: number;
+  totalCookies?: number;
+  hasAuthToken?: boolean;
+  currentUrl?: string;
 }
 
 declare global {
@@ -32,6 +41,32 @@ declare global {
       quitAndInstall: () => Promise<void>;
       openExternal: (url: string) => Promise<void>;
       onUpdateStatus: (cb: (payload: DesktopUpdatePayload) => void) => () => void;
+      museOpenLogin?: (payload: {
+        accountId: string;
+        label: string;
+        loginUrl: string;
+      }) => Promise<{ ok: boolean; reused?: boolean }>;
+      museCheckSession?: (payload: {
+        accountId: string;
+        loginUrl: string;
+      }) => Promise<MuseSessionStatusPayload>;
+      museLogout?: (payload: { accountId: string }) => Promise<{ ok: boolean }>;
+      museGenerateImage?: (payload: {
+        accountId: string;
+        label: string;
+        loginUrl: string;
+        prompt: string;
+        aspectRatio: '16:9' | '9:16';
+        showWindow?: boolean;
+      }) => Promise<{
+        ok: boolean;
+        dataUrl?: string;
+        sourceUrl?: string;
+        needsLogin?: boolean;
+        error?: string;
+      }>;
+      museToggleWorkers?: (visible: boolean) => Promise<{ ok: boolean; count?: number }>;
+      onMuseAccountStatus?: (cb: (payload: MuseSessionStatusPayload) => void) => () => void;
     };
   }
 }

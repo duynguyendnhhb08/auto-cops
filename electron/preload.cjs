@@ -12,4 +12,15 @@ contextBridge.exposeInMainWorld('desktopApp', {
     ipcRenderer.on('updater:status', handler);
     return () => ipcRenderer.removeListener('updater:status', handler);
   },
+  // Multi-Account Muse AI direct browser login & parallel generation
+  museOpenLogin: (payload) => ipcRenderer.invoke('muse:open-login', payload),
+  museCheckSession: (payload) => ipcRenderer.invoke('muse:check-session', payload),
+  museLogout: (payload) => ipcRenderer.invoke('muse:logout', payload),
+  museGenerateImage: (payload) => ipcRenderer.invoke('muse:generate-image', payload),
+  museToggleWorkers: (visible) => ipcRenderer.invoke('muse:toggle-workers', visible),
+  onMuseAccountStatus: (callback) => {
+    const handler = (_, payload) => callback(payload);
+    ipcRenderer.on('muse:account-status', handler);
+    return () => ipcRenderer.removeListener('muse:account-status', handler);
+  },
 });

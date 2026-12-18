@@ -16,7 +16,10 @@ import { audioEngine } from './engine/audioEngine';
 import { preloadSceneImage } from './engine/backgrounds';
 import {
   generateSceneImageUniversal,
+  getReadyMuseAccounts,
   getSceneLocationKey,
+  type ParallelMuseTaskItem,
+  runMuseParallelBatch,
 } from './services/ai33ImageService';
 import {
   DEFAULT_VOICE_SETTINGS,
@@ -56,12 +59,27 @@ function loadVoiceSettings(): VoiceSettings {
 }
 
 function loadAiSettings(): AISettings {
+  const defaultAccount = {
+    id: 'muse_acc_1',
+    label: 'Muse #1',
+    enabled: true,
+    authMode: 'browser_session' as const,
+    loginUrl: 'https://www.meta.ai',
+    sessionLoggedIn: false,
+    cookieCount: 0,
+    apiKey: '',
+    baseUrl: 'https://muse-ai.pro',
+    model: 'muse-image-2',
+  };
   const defaults: AISettings = {
     provider: 'local',
     geminiApiKey: '',
     geminiModel: 'gemini-2.5-flash',
     imageProvider: 'muse',
     geminiImageModel: 'gemini-2.5-flash-image',
+    museAccounts: [defaultAccount],
+    museConcurrency: 3,
+    museShowWorkerWindows: false,
     museAccountEmail: '',
     museApiKey: '',
     museBaseUrl: 'https://muse-ai.pro',
@@ -72,7 +90,27 @@ function loadAiSettings(): AISettings {
   };
   try {
     const raw = localStorage.getItem(STORAGE_AI_KEY);
-    if (raw) return { ...defaults, ...JSON.parse(raw) };
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const merged: AISettings = { ...defaults, ...parsed };
+      if (!Array.isArray(merged.museAccounts) || merged.museAccounts.length === 0) {
+        if (merged.museApiKey?.trim()) {
+          merged.museAccounts = [
+            {
+              ...defaultAccount,
+              label: merged.museAccountEmail?.trim() || 'Muse #1 (API Key)',
+              authMode: 'api_key',
+              apiKey: merged.museApiKey,
+              baseUrl: merged.museBaseUrl || 'https://muse-ai.pro',
+              model: merged.museModel || 'muse-image-2',
+            },
+          ];
+        } else {
+          merged.museAccounts = [defaultAccount];
+        }
+      }
+      return merged;
+    }
   } catch {
     // ignore
   }
@@ -139,17 +177,55 @@ export default function App() {
     }
   }, [voiceSettings]);
 
-  // Listen to Electron auto-updater events & check GitHub version on launch
+  // Listen to Electron auto-updater events & multi-account Muse login status
   useEffect(() => {
-    let cleanup: (() => void) | undefined;
+    let cleanupUpdate: (() => void) | undefined;
+    let cleanupMuse: (() => void) | undefined;
     if (window.desktopApp?.isElectron) {
       window.desktopApp.getVersion().then((v) => v && setAppVersion(v)).catch(() => {});
-      cleanup = window.desktopApp.onUpdateStatus((payload) => {
+      cleanupUpdate = window.desktopApp.onUpdateStatus((payload) => {
         setUpdateStatus(payload);
         if (payload.state === 'available' || payload.state === 'downloaded') {
           showToast(payload.message || 'Đã có bản cập nhật mới!');
         }
       });
+      if (window.desktopApp.onMuseAccountStatus) {
+        cleanupMuse = window.desktopApp.onMuseAccountStatus((st) => {
+          setAiSettings((prev) => ({
+            ...prev,
+            museAccounts: (prev.museAccounts || []).map((a) =>
+              a.id === st.accountId
+                ? { ...a, sessionLoggedIn: st.loggedIn, cookieCount: st.cookieCount }
+                : a,
+            ),
+          }));
+        });
+      }
+      // Verify saved login sessions for all browser_session Muse accounts on startup
+      if (window.desktopApp.museCheckSession) {
+        const currentAccounts = aiSettings.museAccounts || [];
+        currentAccounts
+          .filter((a) => a.authMode === 'browser_session')
+          .forEach((acc) => {
+            window.desktopApp
+              ?.museCheckSession?.({
+                accountId: acc.id,
+                loginUrl: acc.loginUrl || 'https://www.meta.ai',
+              })
+              .then((res) => {
+                if (!res) return;
+                setAiSettings((prev) => ({
+                  ...prev,
+                  museAccounts: (prev.museAccounts || []).map((a) =>
+                    a.id === res.accountId
+                      ? { ...a, sessionLoggedIn: res.loggedIn, cookieCount: res.cookieCount }
+                      : a,
+                  ),
+                }));
+              })
+              .catch(() => {});
+          });
+      }
     } else {
       checkGithubReleaseFallback(FALLBACK_APP_VERSION)
         .then((res) => {
@@ -157,57 +233,79 @@ export default function App() {
         })
         .catch(() => {});
     }
-    return () => cleanup?.();
+    return () => {
+      cleanupUpdate?.();
+      cleanupMuse?.();
+    };
   }, []);
 
   const handleGenerateAllVoices = async (targetProject?: CrimeCaseProject) => {
     const activeProj = targetProject || project;
     if (voiceSettings.mode !== 'ai33' || !voiceSettings.ai33ApiKey.trim()) {
       setVoiceModalOpen(true);
-      showToast('Hãy bật AI33.pro và kiểm tra API Key trong mục Voice AI33.', 'error');
+      showToast('Hãy nhập API Key ai33.pro / 33ai.pro trong mục Voice AI33.', 'error');
       return;
     }
 
     setIsPlaying(false);
     setGeneratingVoices(true);
-    setVoiceGenStatus(`0/${activeProj.scenes.length}`);
+    setVoiceGenStatus(`⚡ 0/${activeProj.scenes.length}`);
 
     try {
       const updatedScenes: StoryScene[] = activeProj.scenes.map((s) => ({ ...s }));
       let completed = 0;
+      let cursor = 0;
+      const concurrency = Math.min(3, Math.max(1, updatedScenes.length));
+      const voiceErrors: string[] = [];
 
-      for (let i = 0; i < updatedScenes.length; i++) {
-        const sc = updatedScenes[i];
-        if (!sc.narration.trim()) {
+      const worker = async () => {
+        while (true) {
+          const i = cursor++;
+          if (i >= updatedScenes.length) return;
+          const sc = updatedScenes[i];
+          if (!sc.narration.trim()) {
+            completed++;
+            setVoiceGenStatus(`⚡ ${completed}/${updatedScenes.length}`);
+            continue;
+          }
+          try {
+            const expectedKey = makeVoiceCacheKey(sc.narration, voiceSettings, activeProj.language);
+            if (!sc.voiceAudioUrl || sc.voiceTextKey !== expectedKey) {
+              const res = await generateAi33Voice(sc.narration, voiceSettings, activeProj.language);
+              sc.voiceAudioUrl = res.audioUrl;
+              sc.voiceTextKey = res.voiceKey;
+            }
+            try {
+              const buf = await audioEngine.loadVoiceBuffer(sc.voiceAudioUrl);
+              sc.voiceDuration = buf.duration;
+              const minDur = Math.min(45, Math.ceil((buf.duration + 0.7) * 2) / 2);
+              if (sc.duration < minDur) sc.duration = minDur;
+            } catch {
+              // ignore decode error
+            }
+          } catch (err: any) {
+            voiceErrors.push(`Cảnh ${i + 1}: ${err?.message || 'Lỗi tạo giọng'}`);
+          }
           completed++;
-          continue;
+          setVoiceGenStatus(`⚡ ${completed}/${updatedScenes.length}`);
+          setProject((prev) =>
+            prev.id === activeProj.id ? { ...prev, scenes: [...updatedScenes] } : prev,
+          );
         }
-        const expectedKey = makeVoiceCacheKey(sc.narration, voiceSettings, activeProj.language);
-        if (!sc.voiceAudioUrl || sc.voiceTextKey !== expectedKey) {
-          setVoiceGenStatus(`Cảnh ${i + 1}/${updatedScenes.length}...`);
-          const res = await generateAi33Voice(sc.narration, voiceSettings, activeProj.language);
-          sc.voiceAudioUrl = res.audioUrl;
-          sc.voiceTextKey = res.voiceKey;
-        }
-        try {
-          const buf = await audioEngine.loadVoiceBuffer(sc.voiceAudioUrl);
-          sc.voiceDuration = buf.duration;
-          const minDur = Math.min(45, Math.ceil((buf.duration + 0.7) * 2) / 2);
-          if (sc.duration < minDur) sc.duration = minDur;
-        } catch {
-          // ignore decode error
-        }
-        completed++;
-        setVoiceGenStatus(`${completed}/${updatedScenes.length}`);
-        setProject((prev) =>
-          prev.id === activeProj.id ? { ...prev, scenes: [...updatedScenes] } : prev,
-        );
-      }
+      };
 
-      showToast(`Đã tạo giọng AI33 hoàn chỉnh cho ${updatedScenes.length} cảnh! Đang phát thử...`);
-      setSelectedSceneIndex(0);
-      setSceneTime(0);
-      setTimeout(() => setIsPlaying(true), 200);
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+      if (voiceErrors.length > 0) {
+        showToast(`Hoàn tất với ${voiceErrors.length} cảnh lỗi: ${voiceErrors[0]}`, 'error');
+      } else {
+        showToast(
+          `Đã tạo giọng AI33.pro (${concurrency} luồng song song) hoàn chỉnh cho ${updatedScenes.length} cảnh!`,
+        );
+        setSelectedSceneIndex(0);
+        setSceneTime(0);
+        setTimeout(() => setIsPlaying(true), 200);
+      }
     } catch (err: any) {
       showToast(err?.message || 'Lỗi tạo giọng AI33.', 'error');
     } finally {
@@ -223,14 +321,19 @@ export default function App() {
       showToast('Hãy dán Gemini API Key vào mục Cài đặt AI để vẽ hình bằng Gemini.', 'error');
       return;
     }
-    if (prov === 'muse' && !aiSettings.museApiKey.trim()) {
-      setAiModalOpen(true);
-      showToast('Hãy thêm tài khoản / API Key Muse AI trong mục Cài đặt AI để vẽ Stickman bằng Muse AI.', 'error');
-      return;
-    }
     if (prov === 'ai33' && !voiceSettings.ai33ApiKey.trim()) {
       setVoiceModalOpen(true);
       showToast('Hãy kiểm tra API Key ai33.pro trước khi vẽ ảnh AI33.', 'error');
+      return;
+    }
+
+    const readyMuseAccounts = prov === 'muse' ? getReadyMuseAccounts(aiSettings) : [];
+    if (prov === 'muse' && readyMuseAccounts.length === 0) {
+      setAiModalOpen(true);
+      showToast(
+        'Hãy thêm & mở tab đăng nhập ít nhất 1 tài khoản Muse AI (hoặc nhập API Key) để vẽ Stickman đa luồng.',
+        'error',
+      );
       return;
     }
 
@@ -241,14 +344,117 @@ export default function App() {
     try {
       const updatedScenes: StoryScene[] = project.scenes.map((s) => ({ ...s }));
       const label = prov === 'gemini' ? 'Gemini' : prov === 'muse' ? 'Muse AI' : 'AI33';
-      // Smart location deduplication: in hybrid backdrop mode, reuse 1 generated backdrop across all scenes sharing the same location!
+
+      // Multi-threaded parallel pool for Muse AI across all enabled accounts!
+      if (prov === 'muse') {
+        const tasks: ParallelMuseTaskItem[] = [];
+        const locGroupMap = new Map<string, number[]>();
+        let reusedCount = 0;
+
+        updatedScenes.forEach((sc, idx) => {
+          if (sc.customBgDataUrl && sc.aiVisualMode === mode) {
+            reusedCount++;
+            return;
+          }
+          if (mode === 'ai_backdrop_hybrid') {
+            const locKey = getSceneLocationKey(sc);
+            if (!locGroupMap.has(locKey)) {
+              locGroupMap.set(locKey, [idx]);
+            } else {
+              locGroupMap.get(locKey)!.push(idx);
+              reusedCount++;
+            }
+          } else {
+            tasks.push({
+              taskKey: `scene_${idx}`,
+              scene: sc,
+              sceneNumbers: [idx + 1],
+              customPrompt: sc.aiImagePrompt,
+            });
+          }
+        });
+
+        if (mode === 'ai_backdrop_hybrid') {
+          for (const [locKey, idxs] of locGroupMap.entries()) {
+            tasks.push({
+              taskKey: `loc_${locKey}`,
+              scene: updatedScenes[idxs[0]],
+              sceneNumbers: idxs.map((i) => i + 1),
+              customPrompt: updatedScenes[idxs[0]].aiImagePrompt,
+            });
+          }
+        }
+
+        const threadCount = Math.min(
+          aiSettings.museConcurrency || readyMuseAccounts.length,
+          Math.max(1, tasks.length),
+          8,
+        );
+
+        const batchRes = await runMuseParallelBatch({
+          tasks,
+          accounts: readyMuseAccounts,
+          maxConcurrency: threadCount,
+          aspectRatio: renderOptions.aspectRatio,
+          mode,
+          showWorkerWindows: aiSettings.museShowWorkerWindows,
+          onProgress: (prog) => {
+            const activeSummary = prog.activeThreads
+              .slice(0, 2)
+              .map((t) => `${t.accountLabel}:${t.sceneLabel}`)
+              .join(' | ');
+            setImageGenStatus(
+              `⚡ ${readyMuseAccounts.length} TK • ${prog.completed}/${prog.total}${activeSummary ? ` (${activeSummary})` : ''}`,
+            );
+
+            if (prog.lastDone) {
+              const done = prog.lastDone;
+              preloadSceneImage(done.imageUrl).catch(() => {});
+              if (done.taskKey.startsWith('scene_')) {
+                const idx = Number(done.taskKey.replace('scene_', ''));
+                if (!Number.isNaN(idx) && updatedScenes[idx]) {
+                  updatedScenes[idx].customBgDataUrl = done.imageUrl;
+                  updatedScenes[idx].aiVisualMode = mode;
+                  updatedScenes[idx].aiImagePrompt = done.prompt;
+                }
+              } else if (done.taskKey.startsWith('loc_')) {
+                const locKey = done.taskKey.replace('loc_', '');
+                const idxs = locGroupMap.get(locKey) || [];
+                for (const idx of idxs) {
+                  updatedScenes[idx].customBgDataUrl = done.imageUrl;
+                  updatedScenes[idx].aiVisualMode = mode;
+                  updatedScenes[idx].aiImagePrompt = done.prompt;
+                }
+              }
+              setProject((prev) =>
+                prev.id === project.id ? { ...prev, scenes: [...updatedScenes] } : prev,
+              );
+            }
+          },
+        });
+
+        if (batchRes.errors.length > 0) {
+          showToast(
+            `Muse AI xong ${batchRes.results.size}/${tasks.length} nhóm (${batchRes.errors.length} lỗi: ${batchRes.errors[0]})`,
+            'error',
+          );
+        } else {
+          showToast(
+            `Hoàn tất vẽ ${updatedScenes.length} cảnh bằng Muse AI (${readyMuseAccounts.length} tài khoản song song • ${batchRes.apiCalls} lượt vẽ, tiết kiệm ${reusedCount + batchRes.cacheHits} lượt)!`,
+          );
+        }
+        setSelectedSceneIndex(0);
+        setSceneTime(0);
+        return;
+      }
+
+      // Gemini / AI33 Image generation with smart location deduplication
       const locationImageMap = new Map<string, { imageUrl: string; prompt: string }>();
       let apiCalls = 0;
       let reusedCount = 0;
 
       for (let i = 0; i < updatedScenes.length; i++) {
         const sc = updatedScenes[i];
-        // Skip if scene already has a generated image in this mode
         if (sc.customBgDataUrl && sc.aiVisualMode === mode) {
           reusedCount++;
           continue;
@@ -273,9 +479,6 @@ export default function App() {
           provider: prov,
           geminiApiKey: aiSettings.geminiApiKey,
           geminiImageModel: aiSettings.geminiImageModel,
-          museApiKey: aiSettings.museApiKey,
-          museBaseUrl: aiSettings.museBaseUrl,
-          museModel: aiSettings.museModel,
           ai33ApiKey: voiceSettings.ai33ApiKey,
           aspectRatio: renderOptions.aspectRatio,
           mode,
@@ -486,21 +689,35 @@ export default function App() {
 
           <button
             onClick={() => setVoiceModalOpen(true)}
-            className="flex items-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20"
-            title="Cấu hình giọng đọc AI33.pro"
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+              voiceSettings.mode === 'ai33' && !voiceSettings.ai33ApiKey.trim()
+                ? 'border-amber-500/70 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                : 'border-emerald-500/50 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
+            }`}
+            title="Cấu hình API Key ai33.pro / 33ai.pro để tạo giọng đọc studio"
           >
             <Mic className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Voice: {voiceSettings.mode === 'ai33' ? 'AI33.pro' : 'Browser'}</span>
+            <span>
+              {voiceSettings.mode === 'ai33'
+                ? voiceSettings.ai33ApiKey.trim()
+                  ? 'Voice: AI33.pro ✓'
+                  : 'Voice: Nhập API 33ai.pro'
+                : 'Voice: Browser'}
+            </span>
           </button>
 
           <button
             onClick={() => setAiModalOpen(true)}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-700/90 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-blue-500 hover:text-white"
-            title="Cài đặt AI phân tích kịch bản, Gemini API & Tài khoản Muse AI"
+            className="flex items-center gap-1.5 rounded-lg border border-pink-500/50 bg-pink-500/10 px-3 py-1.5 text-xs font-semibold text-pink-100 hover:border-pink-400 hover:bg-pink-500/20"
+            title="Quản lý nhiều tài khoản Muse AI (Mở tab đăng nhập đa luồng), Gemini API"
           >
             <Sliders className="h-3.5 w-3.5 text-pink-400" />
             <span>
-              Vẽ: {aiSettings.imageProvider === 'muse' ? 'Muse AI' : aiSettings.imageProvider === 'gemini' ? 'Gemini' : 'AI33'}
+              {aiSettings.imageProvider === 'muse'
+                ? `Muse AI (${(aiSettings.museAccounts || []).filter((a) => a.enabled).length} TK)`
+                : aiSettings.imageProvider === 'gemini'
+                  ? 'Vẽ: Gemini'
+                  : 'Vẽ: AI33'}
             </span>
           </button>
 
@@ -606,6 +823,8 @@ export default function App() {
       <AISettingsModal
         open={aiModalOpen}
         settings={aiSettings}
+        ai33VoiceHasKey={Boolean(voiceSettings.ai33ApiKey.trim())}
+        onOpenVoiceSettings={() => setVoiceModalOpen(true)}
         onChange={setAiSettings}
         onClose={() => setAiModalOpen(false)}
       />

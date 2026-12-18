@@ -15,7 +15,7 @@ import {
 import { useState } from 'react';
 import { audioEngine, speakNarration } from '../engine/audioEngine';
 import { preloadSceneImage } from '../engine/backgrounds';
-import { generateSceneImageUniversal } from '../services/ai33ImageService';
+import { generateSceneImageUniversal, getReadyMuseAccounts } from '../services/ai33ImageService';
 import { generateAi33Voice } from '../services/ai33VoiceService';
 import type {
   AISettings,
@@ -206,9 +206,10 @@ export function SceneInspector({
       setImgError('Vui lòng nhập Gemini API Key trong Cài đặt AI.');
       return;
     }
-    if (aiSettings.imageProvider === 'muse' && !aiSettings.museApiKey.trim()) {
+    const readyMuse = aiSettings.imageProvider === 'muse' ? getReadyMuseAccounts(aiSettings) : [];
+    if (aiSettings.imageProvider === 'muse' && readyMuse.length === 0) {
       onOpenAiSettings();
-      setImgError('Vui lòng thêm tài khoản / API Key Muse AI trong Cài đặt AI.');
+      setImgError('Vui lòng mở tab đăng nhập ít nhất 1 tài khoản Muse AI trong mục Muse AI.');
       return;
     }
     setGenImgLoading(true);
@@ -219,6 +220,8 @@ export function SceneInspector({
         provider: aiSettings.imageProvider,
         geminiApiKey: aiSettings.geminiApiKey,
         geminiImageModel: aiSettings.geminiImageModel,
+        museAccount: readyMuse[0],
+        museShowWorkerWindows: aiSettings.museShowWorkerWindows,
         museApiKey: aiSettings.museApiKey,
         museBaseUrl: aiSettings.museBaseUrl,
         museModel: aiSettings.museModel,
@@ -644,12 +647,13 @@ export function SceneInspector({
                   />
                 </label>
                 {((aiSettings.imageProvider === 'gemini' && !aiSettings.geminiApiKey.trim()) ||
-                  (aiSettings.imageProvider === 'muse' && !aiSettings.museApiKey.trim())) && (
+                  (aiSettings.imageProvider === 'muse' &&
+                    getReadyMuseAccounts(aiSettings).length === 0)) && (
                   <button
                     onClick={onOpenAiSettings}
                     className="text-[10px] font-semibold text-amber-300 hover:underline"
                   >
-                    + Kết nối {aiSettings.imageProvider === 'muse' ? 'Muse AI' : 'Gemini'}
+                    + Đăng nhập {aiSettings.imageProvider === 'muse' ? 'Muse AI' : 'Gemini'}
                   </button>
                 )}
               </div>

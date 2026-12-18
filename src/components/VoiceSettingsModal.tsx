@@ -1,6 +1,8 @@
 import {
   CheckCircle2,
   Coins,
+  Eye,
+  EyeOff,
   Key,
   Loader2,
   Mic,
@@ -12,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { audioEngine } from '../engine/audioEngine';
 import {
   type Ai33VoiceItem,
+  DEFAULT_AI33_BASE_URL,
   fetchAi33Credits,
   fetchAi33Voices,
   generateAi33Voice,
@@ -41,31 +44,35 @@ export function VoiceSettingsModal({ open, settings, language, onChange, onClose
   const [voices, setVoices] = useState<Ai33VoiceItem[]>(PRESET_VOICES[settings.ai33Provider]);
   const [loadingVoices, setLoadingVoices] = useState(false);
   const [testingVoice, setTestingVoice] = useState(false);
+  const [showKey, setShowKey] = useState(false);
+  const [connectedMsg, setConnectedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadCredits = async (key: string) => {
+  const loadCredits = async (key: string, baseUrl?: string) => {
     if (!key.trim()) {
       setCredits(null);
+      setConnectedMsg(null);
       return;
     }
     setLoadingCredits(true);
     setError(null);
+    setConnectedMsg(null);
     try {
-      const c = await fetchAi33Credits(key);
+      const c = await fetchAi33Credits(key, baseUrl);
       setCredits(c);
+      setConnectedMsg(`Kết nối ai33.pro thành công! Số dư hiện tại: ${c.toLocaleString()} credits.`);
     } catch (err: any) {
       setCredits(null);
-      setError(err?.message || 'Không kết nối được ai33.pro');
+      setError(err?.message || 'Không kết nối được ai33.pro / 33ai.pro');
     } finally {
       setLoadingCredits(false);
     }
   };
 
-  const loadVoices = async (key: string, provider: Ai33Provider) => {
+  const loadVoices = async (key: string, provider: Ai33Provider, baseUrl?: string) => {
     setLoadingVoices(true);
     try {
-      const list = await fetchAi33Voices(key, provider);
-      // Merge presets at top so best Vietnamese/storyteller voices are always easy to pick
+      const list = await fetchAi33Voices(key, provider, baseUrl);
       const presetIds = new Set(PRESET_VOICES[provider].map((p) => p.voice_id));
       const merged = [
         ...PRESET_VOICES[provider],
@@ -79,8 +86,8 @@ export function VoiceSettingsModal({ open, settings, language, onChange, onClose
 
   useEffect(() => {
     if (!open) return;
-    loadCredits(settings.ai33ApiKey);
-    loadVoices(settings.ai33ApiKey, settings.ai33Provider);
+    loadCredits(settings.ai33ApiKey, settings.ai33BaseUrl);
+    loadVoices(settings.ai33ApiKey, settings.ai33Provider, settings.ai33BaseUrl);
   }, [open, settings.ai33Provider]);
 
   if (!open) return null;
@@ -95,6 +102,11 @@ export function VoiceSettingsModal({ open, settings, language, onChange, onClose
     });
   };
 
+  const handleVerifyKey = async () => {
+    await loadCredits(settings.ai33ApiKey, settings.ai33BaseUrl);
+    await loadVoices(settings.ai33ApiKey, settings.ai33Provider, settings.ai33BaseUrl);
+  };
+
   const handleTestVoice = async () => {
     setTestingVoice(true);
     setError(null);
@@ -102,7 +114,7 @@ export function VoiceSettingsModal({ open, settings, language, onChange, onClose
       const sample = SAMPLE_LINES[language] || SAMPLE_LINES.vi;
       const res = await generateAi33Voice(sample, settings, language);
       await audioEngine.playVoiceUrl(res.audioUrl);
-      loadCredits(settings.ai33ApiKey);
+      loadCredits(settings.ai33ApiKey, settings.ai33BaseUrl);
     } catch (err: any) {
       setError(err?.message || 'Không thể phát thử giọng AI33.');
     } finally {
@@ -119,9 +131,11 @@ export function VoiceSettingsModal({ open, settings, language, onChange, onClose
               <Mic className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white">Cấu hình Giọng đọc AI (ai33.pro)</h2>
+              <h2 className="text-base font-bold text-white">
+                Cấu hình Giọng đọc AI (ai33.pro / 33ai.pro)
+              </h2>
               <p className="text-xs text-slate-400">
-                Giọng đọc studio Vbee / ElevenLabs — phát trực tiếp & lồng thẳng vào video xuất ra
+                Nhập API Key ai33.pro để tạo giọng studio đa luồng & lồng thẳng vào file MP4
               </p>
             </div>
           </div>
@@ -148,7 +162,7 @@ export function VoiceSettingsModal({ open, settings, language, onChange, onClose
                 <CheckCircle2 className="h-4 w-4 text-emerald-400" /> AI33.pro Studio Voice
               </div>
               <div className="mt-0.5 text-[11px] text-slate-400">
-                Giọng cực tự nhiên, tự động lồng vào file video HD
+                Vbee / ElevenLabs / MiniMax — lồng thẳng vào MP4
               </div>
             </button>
             <button
@@ -169,10 +183,10 @@ export function VoiceSettingsModal({ open, settings, language, onChange, onClose
           {settings.mode === 'ai33' && (
             <>
               {/* API Key & Credits */}
-              <div className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-900/50 p-3.5">
+              <div className="space-y-2.5 rounded-xl border border-emerald-500/35 bg-emerald-950/15 p-3.5">
                 <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-300">
-                    <Key className="h-3.5 w-3.5 text-emerald-400" /> API Key ai33.pro
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-emerald-200">
+                    <Key className="h-3.5 w-3.5 text-emerald-400" /> API Key ai33.pro / 33ai.pro
                   </label>
                   <div className="flex items-center gap-2">
                     {credits !== null && (
@@ -181,22 +195,55 @@ export function VoiceSettingsModal({ open, settings, language, onChange, onClose
                       </span>
                     )}
                     <button
-                      onClick={() => loadCredits(settings.ai33ApiKey)}
-                      disabled={loadingCredits}
-                      className="rounded bg-slate-800 p-1 text-slate-300 hover:bg-slate-700"
-                      title="Kiểm tra lại credits"
+                      onClick={handleVerifyKey}
+                      disabled={loadingCredits || !settings.ai33ApiKey.trim()}
+                      className="flex items-center gap-1 rounded-lg bg-emerald-600/80 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500 disabled:opacity-40"
+                      title="Kiểm tra kết nối & số dư credits"
                     >
-                      <RefreshCw className={`h-3.5 w-3.5 ${loadingCredits ? 'animate-spin' : ''}`} />
+                      <RefreshCw className={`h-3 w-3 ${loadingCredits ? 'animate-spin' : ''}`} />
+                      Kiểm tra Key
                     </button>
                   </div>
                 </div>
-                <input
-                  type="password"
-                  value={settings.ai33ApiKey}
-                  onChange={(e) => onChange({ ...settings, ai33ApiKey: e.target.value })}
-                  placeholder="sk_..."
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none"
-                />
+
+                <div className="relative">
+                  <input
+                    type={showKey ? 'text' : 'password'}
+                    value={settings.ai33ApiKey}
+                    onChange={(e) => onChange({ ...settings, ai33ApiKey: e.target.value })}
+                    placeholder="Dán API Key của bạn vào đây (sk_...)"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-3 pr-9 font-mono text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowKey((s) => !s)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    title={showKey ? 'Ẩn API Key' : 'Hiện API Key'}
+                  >
+                    {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="shrink-0 text-[11px] text-slate-400">API Endpoint:</span>
+                  <input
+                    type="text"
+                    value={settings.ai33BaseUrl || DEFAULT_AI33_BASE_URL}
+                    onChange={(e) => onChange({ ...settings, ai33BaseUrl: e.target.value })}
+                    placeholder={DEFAULT_AI33_BASE_URL}
+                    className="flex-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 font-mono text-[11px] text-slate-300 focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                <p className="text-[10px] text-slate-400">
+                  API Key được lưu cục bộ ngay trên máy bạn (không gửi đi đâu khác). Hỗ trợ tự động chạy <strong>3 luồng song song</strong> khi tạo giọng cho toàn bộ kịch bản.
+                </p>
+
+                {connectedMsg && (
+                  <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-semibold text-emerald-200">
+                    {connectedMsg}
+                  </div>
+                )}
               </div>
 
               {/* Voice Provider Selector */}
@@ -296,7 +343,7 @@ export function VoiceSettingsModal({ open, settings, language, onChange, onClose
                 </div>
                 <button
                   onClick={handleTestVoice}
-                  disabled={testingVoice}
+                  disabled={testingVoice || !settings.ai33ApiKey.trim()}
                   className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
                 >
                   {testingVoice ? (

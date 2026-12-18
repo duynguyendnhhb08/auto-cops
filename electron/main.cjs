@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const { autoUpdater } = require('electron-updater');
+const museManager = require('./museManager.cjs');
 
 let mainWindow = null;
 let localServer = null;
@@ -243,9 +244,43 @@ ipcMain.handle('shell:open-external', (_, url) => {
   }
 });
 
+// Multi-Account Direct-Login Muse AI IPC Handlers
+ipcMain.handle('muse:open-login', (_, payload) => {
+  return museManager.openLoginWindow({
+    accountId: payload?.accountId,
+    label: payload?.label,
+    loginUrl: payload?.loginUrl,
+    onStatusChange: (status) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('muse:account-status', status);
+      }
+    },
+  });
+});
+
+ipcMain.handle('muse:check-session', (_, payload) => {
+  return museManager.checkAccountSession({
+    accountId: payload?.accountId,
+    loginUrl: payload?.loginUrl,
+  });
+});
+
+ipcMain.handle('muse:logout', (_, payload) => {
+  return museManager.logoutAccount({ accountId: payload?.accountId });
+});
+
+ipcMain.handle('muse:generate-image', (_, payload) => {
+  return museManager.generateImageViaSession(payload || {});
+});
+
+ipcMain.handle('muse:toggle-workers', (_, visible) => {
+  return museManager.setWorkerWindowsVisible(Boolean(visible));
+});
+
 app.whenReady().then(createWindow);
 
 app.on('window-all-closed', () => {
+  museManager.closeAllMuseWindows();
   if (localServer) {
     try {
       localServer.close();

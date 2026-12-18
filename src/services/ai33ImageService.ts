@@ -1,6 +1,8 @@
 import type {
+  AISettings,
   AspectRatio,
   ImageProvider,
+  MuseAccount,
   StoryScene,
   VisualRenderMode,
 } from '../types/storyboard';
@@ -21,6 +23,12 @@ export const GEMINI_IMAGE_MODELS = [
   { id: 'imagen-4.0-fast-generate-001', label: 'Imagen 4 Fast (Google)' },
   { id: 'imagen-4.0-generate-001', label: 'Imagen 4 Standard (Google)' },
   { id: 'imagen-3.0-generate-002', label: 'Imagen 3 (Google)' },
+];
+
+export const MUSE_LOGIN_PRESETS = [
+  { url: 'https://www.meta.ai', label: 'Meta AI / Muse Spark (meta.ai)' },
+  { url: 'https://muse-ai.pro', label: 'Muse AI Pro (muse-ai.pro)' },
+  { url: 'https://muse-ai.art', label: 'Muse AI Art (muse-ai.art)' },
 ];
 
 export const MUSE_BASE_PRESETS = [
@@ -410,11 +418,271 @@ export async function generateMuseSceneImage(
   throw new Error('Quá thời gian chờ Muse AI vẽ ảnh.');
 }
 
+export function getReadyMuseAccounts(settings: AISettings): MuseAccount[] {
+  const isElectron = Boolean(typeof window !== 'undefined' && window.desktopApp?.isElectron);
+  const list = Array.isArray(settings.museAccounts) ? settings.museAccounts : [];
+  const ready = list.filter((acc) => {
+    if (!acc.enabled) return false;
+    if (acc.authMode === 'browser_session') {
+      // In Electron, user can run even if cookie detector is uncertain (the worker will verify & prompt if needed)
+      return isElectron && Boolean(acc.loginUrl?.trim());
+    }
+    return Boolean(acc.apiKey?.trim());
+  });
+
+  if (ready.length > 0) return ready;
+
+  // Legacy single API-key fallback
+  if (settings.museApiKey?.trim()) {
+    return [
+      {
+        id: 'legacy_muse',
+        label: settings.museAccountEmail?.trim() || 'Muse AI (Legacy Key)',
+        enabled: true,
+        authMode: 'api_key',
+        loginUrl: settings.museBaseUrl || 'https://muse-ai.pro',
+        apiKey: settings.museApiKey.trim(),
+        baseUrl: settings.museBaseUrl || 'https://muse-ai.pro',
+        model: settings.museModel || 'muse-image-2',
+      },
+    ];
+  }
+  return [];
+}
+
+export async function generateWithMuseAccount(params: {
+  scene: StoryScene;
+  account: MuseAccount;
+  aspectRatio: AspectRatio;
+  mode: VisualRenderMode;
+  showWorkerWindows?: boolean;
+  customPrompt?: string;
+  signal?: AbortSignal;
+}): Promise<{ imageUrl: string; prompt: string; accountLabel: string }> {
+  const { scene, account, aspectRatio, mode, showWorkerWindows, customPrompt, signal } = params;
+  const prompt = (customPrompt?.trim() || buildStickmanImagePrompt(scene, mode)).slice(0, 4800);
+
+  if (account.authMode === 'browser_session') {
+    if (typeof window === 'undefined' || !window.desktopApp?.museGenerateImage) {
+      throw new Error(
+        'Đăng nhập trực tiếp Muse AI theo phiên trình duyệt chỉ chạy trên bản ứng dụng Desktop (.exe). Trên trình duyệt web, hãy dùng chế độ API Key hoặc tải bản .exe mới nhất.',
+      );
+    }
+    const res = await window.desktopApp.museGenerateImage({
+      accountId: account.id,
+      label: account.label,
+      loginUrl: account.loginUrl || 'https://www.meta.ai',
+      prompt,
+      aspectRatio,
+      showWindow: Boolean(showWorkerWindows),
+    });
+    if (!res?.ok || !res.dataUrl) {
+      throw new Error(
+        `[${account.label}] ${res?.error || 'Không lấy được ảnh từ phiên đăng nhập Muse AI.'}`,
+      );
+    }
+    return { imageUrl: res.dataUrl, prompt, accountLabel: account.label };
+  }
+
+  const apiRes = await generateMuseSceneImage(
+    scene,
+    {
+      apiKey: account.apiKey || '',
+      baseUrl: account.baseUrl || 'https://muse-ai.pro',
+      model: account.model || 'muse-image-2',
+    },
+    aspectRatio,
+    mode,
+    prompt,
+    signal,
+  );
+  return { ...apiRes, accountLabel: account.label };
+}
+
+export interface ParallelMuseTaskItem {
+  taskKey: string;
+  scene: StoryScene;
+  sceneNumbers: number[]; // 1-based scene numbers sharing this visual
+  customPrompt?: string;
+}
+
+export interface ParallelMuseProgress {
+  completed: number;
+  total: number;
+  activeThreads: { accountLabel: string; sceneLabel: string }[];
+  lastDone?: {
+    taskKey: string;
+    imageUrl: string;
+    prompt: string;
+    accountLabel: string;
+    fromCache: boolean;
+  };
+}
+
+/**
+ * Multi-threaded parallel worker pool across multiple Muse AI accounts.
+ * - Each browser_session account gets its own isolated Electron BrowserWindow running concurrently.
+ * - API-key accounts can also run concurrently across all added accounts.
+ * - Automatic failover: if one account fails/rate-limits, another healthy account retries the task!
+ */
+export async function runMuseParallelBatch(params: {
+  tasks: ParallelMuseTaskItem[];
+  accounts: MuseAccount[];
+  maxConcurrency: number;
+  aspectRatio: AspectRatio;
+  mode: VisualRenderMode;
+  showWorkerWindows?: boolean;
+  onProgress?: (prog: ParallelMuseProgress) => void;
+  signal?: AbortSignal;
+}): Promise<{
+  results: Map<string, { imageUrl: string; prompt: string; accountLabel: string; fromCache: boolean }>;
+  apiCalls: number;
+  cacheHits: number;
+  errors: string[];
+}> {
+  const {
+    tasks,
+    accounts,
+    maxConcurrency,
+    aspectRatio,
+    mode,
+    showWorkerWindows,
+    onProgress,
+    signal,
+  } = params;
+
+  const results = new Map<
+    string,
+    { imageUrl: string; prompt: string; accountLabel: string; fromCache: boolean }
+  >();
+  const errors: string[] = [];
+  let apiCalls = 0;
+  let cacheHits = 0;
+  let completed = 0;
+
+  if (tasks.length === 0) {
+    return { results, apiCalls, cacheHits, errors };
+  }
+  if (accounts.length === 0) {
+    throw new Error('Chưa có tài khoản Muse AI nào đang bật. Hãy thêm & đăng nhập ít nhất 1 tài khoản Muse AI.');
+  }
+
+  // Build worker slots: 1 slot per browser_session account (clean 1:1 BrowserWindow), up to 2 slots per api_key account
+  const workerAccounts: MuseAccount[] = [];
+  const cap = Math.max(1, Math.min(maxConcurrency || accounts.length, 8));
+  for (const acc of accounts) {
+    if (workerAccounts.length < cap) workerAccounts.push(acc);
+  }
+  // If user requested higher concurrency than account count and has API key accounts, add 2nd thread for API key accounts
+  for (const acc of accounts) {
+    if (workerAccounts.length >= cap) break;
+    if (acc.authMode === 'api_key') workerAccounts.push(acc);
+  }
+
+  let cursor = 0;
+  const activeMap = new Map<number, { accountLabel: string; sceneLabel: string }>();
+
+  const emitProgress = (lastDone?: ParallelMuseProgress['lastDone']) => {
+    onProgress?.({
+      completed,
+      total: tasks.length,
+      activeThreads: Array.from(activeMap.values()),
+      lastDone,
+    });
+  };
+
+  const runWorker = async (workerIdx: number, primaryAccount: MuseAccount) => {
+    while (true) {
+      if (signal?.aborted) return;
+      const myIdx = cursor++;
+      if (myIdx >= tasks.length) return;
+
+      const task = tasks[myIdx];
+      const prompt = (
+        task.customPrompt?.trim() || buildStickmanImagePrompt(task.scene, mode)
+      ).slice(0, 4800);
+      const cacheKey = `muse|${aspectRatio}|${mode}|${prompt}`;
+      const cached = imageResultCache.get(cacheKey);
+      if (cached) {
+        cacheHits++;
+        completed++;
+        const entry = {
+          imageUrl: cached,
+          prompt,
+          accountLabel: 'Cache',
+          fromCache: true,
+        };
+        results.set(task.taskKey, entry);
+        emitProgress({ taskKey: task.taskKey, ...entry });
+        continue;
+      }
+
+      const sceneLabel =
+        task.sceneNumbers.length === 1
+          ? `Cảnh ${task.sceneNumbers[0]}`
+          : `Cảnh ${task.sceneNumbers.join(',')}`;
+
+      // Try primary account first, then failover to another account if multiple accounts exist
+      const tryOrder: MuseAccount[] = [
+        primaryAccount,
+        ...accounts.filter((a) => a.id !== primaryAccount.id).slice(0, 1),
+      ];
+
+      let succeeded = false;
+      let lastErr = '';
+      for (const acc of tryOrder) {
+        if (signal?.aborted) return;
+        activeMap.set(workerIdx, { accountLabel: acc.label, sceneLabel });
+        emitProgress();
+        try {
+          const res = await generateWithMuseAccount({
+            scene: task.scene,
+            account: acc,
+            aspectRatio,
+            mode,
+            showWorkerWindows,
+            customPrompt: prompt,
+            signal,
+          });
+          imageResultCache.set(cacheKey, res.imageUrl);
+          apiCalls++;
+          completed++;
+          const entry = {
+            imageUrl: res.imageUrl,
+            prompt: res.prompt,
+            accountLabel: res.accountLabel,
+            fromCache: false,
+          };
+          results.set(task.taskKey, entry);
+          activeMap.delete(workerIdx);
+          emitProgress({ taskKey: task.taskKey, ...entry });
+          succeeded = true;
+          break;
+        } catch (err: any) {
+          lastErr = err?.message || 'Lỗi tạo ảnh Muse AI';
+        }
+      }
+
+      if (!succeeded) {
+        activeMap.delete(workerIdx);
+        completed++;
+        errors.push(`${sceneLabel}: ${lastErr}`);
+        emitProgress();
+      }
+    }
+  };
+
+  await Promise.all(workerAccounts.map((acc, idx) => runWorker(idx, acc)));
+  return { results, apiCalls, cacheHits, errors };
+}
+
 export async function generateSceneImageUniversal(params: {
   scene: StoryScene;
   provider: ImageProvider;
   geminiApiKey: string;
   geminiImageModel: string;
+  museAccount?: MuseAccount;
+  museShowWorkerWindows?: boolean;
   museApiKey?: string;
   museBaseUrl?: string;
   museModel?: string;
@@ -431,7 +699,9 @@ export async function generateSceneImageUniversal(params: {
     params.provider === 'gemini'
       ? params.geminiImageModel
       : params.provider === 'muse'
-        ? `${params.museBaseUrl || ''}:${params.museModel || ''}`
+        ? params.museAccount
+          ? `${params.museAccount.authMode}:${params.museAccount.loginUrl}:${params.museAccount.model || ''}`
+          : `${params.museBaseUrl || ''}:${params.museModel || ''}`
         : 'ai33-v3';
   const cacheKey = `${params.provider}|${modelKey}|${params.aspectRatio}|${params.mode}|${prompt}`;
   const cached = imageResultCache.get(cacheKey);
@@ -451,18 +721,28 @@ export async function generateSceneImageUniversal(params: {
           params.signal,
         )
       : params.provider === 'muse'
-        ? await generateMuseSceneImage(
-            params.scene,
-            {
-              apiKey: params.museApiKey || '',
-              baseUrl: params.museBaseUrl || 'https://muse-ai.pro',
-              model: params.museModel || 'muse-image-2',
-            },
-            params.aspectRatio,
-            params.mode,
-            prompt,
-            params.signal,
-          )
+        ? params.museAccount
+          ? await generateWithMuseAccount({
+              scene: params.scene,
+              account: params.museAccount,
+              aspectRatio: params.aspectRatio,
+              mode: params.mode,
+              showWorkerWindows: params.museShowWorkerWindows,
+              customPrompt: prompt,
+              signal: params.signal,
+            })
+          : await generateMuseSceneImage(
+              params.scene,
+              {
+                apiKey: params.museApiKey || '',
+                baseUrl: params.museBaseUrl || 'https://muse-ai.pro',
+                model: params.museModel || 'muse-image-2',
+              },
+              params.aspectRatio,
+              params.mode,
+              prompt,
+              params.signal,
+            )
         : await generateAi33SceneImage(
             params.scene,
             params.ai33ApiKey,
