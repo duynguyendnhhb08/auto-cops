@@ -40,9 +40,68 @@ class CrimeAudioEngine {
     return this.ctx;
   }
 
+  async resumeContext(): Promise<AudioContext> {
+    const ctx = this.ensureContext();
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        // ignore
+      }
+    }
+    return ctx;
+  }
+
   getAudioStream(): MediaStream {
     this.ensureContext();
     return this.mediaDest!.stream;
+  }
+
+  /**
+   * Creates a fresh MediaStreamAudioDestinationNode dedicated to a single video export.
+   * Stopping its tracks after export will NEVER kill audio for subsequent exports!
+   */
+  async createExportAudioStream(): Promise<{ stream: MediaStream; cleanup: () => void }> {
+    const ctx = await this.resumeContext();
+    const dest = ctx.createMediaStreamDestination();
+    this.masterGain!.connect(dest);
+
+    // Connect a near-silent constant keep-alive oscillator so MediaRecorder's audio encoder
+    // ALWAYS receives continuous PCM samples even during brief silences between scenes.
+    const keepAliveOsc = ctx.createOscillator();
+    const keepAliveGain = ctx.createGain();
+    keepAliveOsc.frequency.value = 1;
+    keepAliveGain.gain.value = 0.00001;
+    keepAliveOsc.connect(keepAliveGain);
+    keepAliveGain.connect(dest);
+    keepAliveOsc.start();
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      try {
+        keepAliveOsc.stop();
+        keepAliveOsc.disconnect();
+        keepAliveGain.disconnect();
+      } catch {
+        // ignore
+      }
+      try {
+        this.masterGain?.disconnect(dest);
+      } catch {
+        // ignore
+      }
+      dest.stream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+    };
+
+    return { stream: dest.stream, cleanup };
   }
 
   setVolume(v: number) {

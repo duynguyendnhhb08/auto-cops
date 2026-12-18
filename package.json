@@ -1,7 +1,7 @@
 {
   "name": "stickman-crime-studio",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Stickman Crime Studio — 2D Stickman Video Generator from Freeform Scripts (16:9 & 9:16 MP4, AI33 Voice, Muse AI & Gemini)",
   "author": "duynguyendnhhb08",
   "main": "electron/main.cjs",

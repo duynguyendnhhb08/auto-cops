@@ -155,7 +155,7 @@ export async function generateAi33SceneImage(
         throw new Error('ai33.pro hoàn tất nhưng không trả về đường dẫn ảnh.');
       }
       return {
-        imageUrl,
+        imageUrl: wrapCorsSafeImageUrl(imageUrl),
         prompt,
         creditCost: pollJson.credit_cost,
       };
