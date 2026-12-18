@@ -19,7 +19,7 @@
     "dist:publish": "npm run build && electron-builder --win --x64 --publish always"
   },
   "dependencies": {
-    "electron-updater": "^6.7.3",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
@@ -28,8 +28,9 @@
     "@tailwindcss/vite": "^4.1.7",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
-    "electron": "^39.2.7",
-    "electron-builder": "^26.0.12",
+    "@vitejs/plugin-react": "^4.4.1",
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
     "tailwindcss": "^4.1.7",
     "typescript": "~5.8.3",
     "vite": "^6.3.5"
@@ -63,10 +64,14 @@
       ]
     },
     "nsis": {
+      "artifactName": "Stickman-Crime-Studio-Setup-${version}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
+    },
+    "portable": {
+      "artifactName": "Stickman-Crime-Studio-Portable-${version}.${ext}"
     },
     "publish": [
       {
